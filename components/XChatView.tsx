@@ -7,7 +7,10 @@ import PlusCircleIcon from './icons/PlusCircleIcon';
 import HeartIcon from './icons/HeartIcon';
 import { GoogleGenAI } from '@google/genai';
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const getAiClient = () => {
+    const apiKey = process.env.API_KEY;
+    return apiKey ? new GoogleGenAI({ apiKey }) : null;
+};
 
 
 const MessageBubble: React.FC<{ message: XMessage, author: XUser | undefined, isPlayer: boolean, isGroup: boolean }> = ({ message, author, isPlayer, isGroup }) => {
@@ -104,6 +107,11 @@ ${playerUser.name}: ${currentMessageText}
 ---
 Based on your persona and the chat history, write a short, realistic reply as ${replier.name}. Your reply should be a single text message. Do not include your name in the reply itself.`;
     
+            const ai = getAiClient();
+            if (!ai) {
+                setIsAiReplying(false);
+                return;
+            }
             const response = await ai.models.generateContent({
               model: 'gemini-2.5-flash',
               contents: prompt,

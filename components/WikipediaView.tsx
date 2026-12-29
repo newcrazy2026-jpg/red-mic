@@ -5,7 +5,10 @@ import { GoogleGenAI } from '@google/genai';
 import { Release, GameDate, Song } from '../types';
 import ArrowLeftIcon from './icons/ArrowLeftIcon';
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const getAiClient = () => {
+    const apiKey = process.env.API_KEY;
+    return apiKey ? new GoogleGenAI({ apiKey }) : null;
+};
 
 const formatGameDate = (gameDate: GameDate) => {
     const date = new Date(gameDate.year, 0, (gameDate.week - 1) * 7 + 1);
@@ -119,6 +122,11 @@ ${controversies.length > 0 ? `Controversies during this era include:\n- ${contro
 
 Based on all this information, write a concise, neutral, and encyclopedic summary for the album's Wikipedia page lead section. Integrate all details naturally. The text should be a single paragraph.`;
 
+                const ai = getAiClient();
+                if (!ai) {
+                    setSummary("Summary generation is unavailable on this deployment.");
+                    return;
+                }
                 const response = await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
                 const newSummary = response.text;
                 setSummary(newSummary);

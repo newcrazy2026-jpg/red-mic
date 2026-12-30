@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useGame, formatNumber } from '../context/GameContext';
-import { LABELS } from '../constants';
+import { LABELS, MANAGERS, SECURITY_TEAMS } from '../constants';
 import ChevronDownIcon from './icons/ChevronDownIcon';
 import ChevronRightIcon from './icons/ChevronRightIcon';
 import StarIcon from './icons/StarIcon';
@@ -14,19 +14,34 @@ import {
     ActionItem,
     ActiveChartPosition,
     ActiveTourSummary,
+    BuzzLine,
+    HottestTrackSummary,
     LatestReleaseSpotlight,
+    MetricSnapshot,
+    MilestoneItem,
+    PinnedGoal,
+    PinnedGoalKind,
+    UpcomingReleaseSummary,
     clampBannerPositionY,
+    clampHeaderTintRgb,
     clampStatPercent,
     computeActionItems,
     computeActiveChartPositions,
     computeActiveTourSummary,
+    computeBuzzLine,
     computeContractProgress,
+    computeHottestTrack,
     computeLatestReleaseSpotlight,
+    computePinnedGoalProgress,
+    computeRecentMilestones,
     computeRegionalScores,
+    computeUpcomingRelease,
+    computeWeeklyDeltas,
+    computeWeeklyExpenseBreakdown,
     computeWeeklyMomentum,
-    computeWeeklyPromoBurn,
     formatWeekDate,
     resolveContractLabelName,
+    toTotalWeeks,
 } from '../utils/homeTabUtils';
 
 const QualityIndicator: React.FC<{ quality: number; showNumber: boolean }> = ({ quality, showNumber }) => {
@@ -179,16 +194,14 @@ const LatestReleaseCard: React.FC<{
                     <AutoFitText as="h3" minFontSize={10} className="text-lg font-bold text-white mt-0.5">
                         {release.title}
                     </AutoFitText>
-                    <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1 mt-2 text-xs">
-                        <span className="font-semibold text-zinc-200 tabular-nums">
+                    <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-2 text-xs">
+                        <span className="font-semibold text-zinc-200 tabular-nums whitespace-nowrap">
                             {formatNumber(totalStreams)} streams
                         </span>
-                        <span aria-hidden="true" className="text-zinc-600">·</span>
-                        <span className={`font-medium tabular-nums ${deltaColor}`}>
+                        <span className={`font-medium tabular-nums whitespace-nowrap ${deltaColor}`}>
                             {deltaLabel}
                         </span>
-                        <span aria-hidden="true" className="text-zinc-600">·</span>
-                        <span className="text-zinc-400 tabular-nums">
+                        <span className="text-zinc-400 tabular-nums whitespace-nowrap">
                             {chartPeak !== null && chartLabel
                                 ? `Peak #${chartPeak} ${chartLabel}`
                                 : 'Not charting'}
@@ -208,7 +221,7 @@ const ActionNeededStrip: React.FC<{
     if (items.length === 0) return null;
 
     return (
-        <section aria-label="Action Needed" className="px-4 sm:px-6 mt-5">
+        <section aria-label="Action Needed" className="px-4 sm:px-6 mt-3 sm:mt-4">
             <div className="bg-zinc-800/70 border border-zinc-700/70 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
                 {items.map((item) => (
                     <button
@@ -286,52 +299,109 @@ const ChartPositionRow: React.FC<{
     );
 };
 
-const ActiveTourCard: React.FC<{
-    summary: ActiveTourSummary;
-    onOpen: () => void;
-}> = ({ summary, onOpen }) => (
-    <section aria-label="Active Tour" className="space-y-3">
-        <h2 className="text-base font-semibold text-white">Active Tour</h2>
+const CollapsibleSectionHeader: React.FC<{
+    title: string;
+    count?: number;
+    collapsed: boolean;
+    onToggle: () => void;
+    rightAction?: React.ReactNode;
+}> = ({ title, count, collapsed, onToggle, rightAction }) => (
+    <div className="flex items-center justify-between gap-2">
         <button
             type="button"
-            onClick={onOpen}
-            className="w-full text-left bg-zinc-800/60 hover:bg-zinc-800/90 border border-zinc-700/60 rounded-2xl p-4 space-y-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+            onClick={onToggle}
+            aria-expanded={!collapsed}
+            className="flex items-center gap-1.5 text-left group rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 min-w-0"
         >
-            <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <AutoFitText as="h3" minFontSize={11} className="text-sm font-semibold text-white">
-                        {summary.tour.name}
-                    </AutoFitText>
-                    <p className="text-xs text-zinc-400 truncate mt-0.5">
-                        {summary.currentVenueCity}
-                        <span className="mx-1.5" aria-hidden="true">·</span>
-                        {summary.currentVenueName}
-                        {summary.totalStops > 0 && (
-                            <>
-                                <span className="mx-1.5" aria-hidden="true">·</span>
-                                <span className="tabular-nums">
-                                    Stop {summary.stopNumber}/{summary.totalStops}
-                                </span>
-                            </>
-                        )}
+            <h2 className="text-base font-semibold text-white truncate">{title}</h2>
+            {typeof count === 'number' && count > 0 && (
+                <span className="text-xs font-normal text-zinc-400 tabular-nums flex-shrink-0">
+                    {count}
+                </span>
+            )}
+            <ChevronDownIcon
+                className={`w-4 h-4 text-zinc-500 group-hover:text-zinc-300 transition-transform duration-200 flex-shrink-0 ${
+                    collapsed ? '-rotate-90' : ''
+                }`}
+            />
+        </button>
+        {rightAction}
+    </div>
+);
+
+const InlineDelta: React.FC<{
+    value: number | null;
+    isCurrency?: boolean;
+    align?: 'left' | 'center' | 'right';
+}> = ({ value, isCurrency = false, align = 'center' }) => {
+    if (value === null || !Number.isFinite(value) || Math.abs(value) < 1) return null;
+    const isPositive = value > 0;
+    const formatted = `${isPositive ? '+' : '-'}${isCurrency ? '$' : ''}${formatNumber(Math.abs(value))}`;
+    const color = isPositive ? 'text-emerald-400' : 'text-red-400';
+    const alignClass =
+        align === 'right' ? 'text-right' : align === 'left' ? 'text-left' : 'text-center';
+
+    return (
+        <p className={`text-[10px] sm:text-[11px] font-medium tabular-nums leading-tight ${color} ${alignClass}`}>
+            {formatted}
+        </p>
+    );
+};
+
+const ActiveTourCard: React.FC<{
+    summary: ActiveTourSummary;
+    collapsed: boolean;
+    onToggleCollapse: () => void;
+    onOpen: () => void;
+}> = ({ summary, collapsed, onToggleCollapse, onOpen }) => (
+    <section aria-label="Active Tour" className="space-y-3">
+        <CollapsibleSectionHeader
+            title="Active Tour"
+            collapsed={collapsed}
+            onToggle={onToggleCollapse}
+        />
+        {!collapsed && (
+            <button
+                type="button"
+                onClick={onOpen}
+                className="w-full text-left bg-zinc-800/60 hover:bg-zinc-800/90 border border-zinc-700/60 rounded-2xl p-4 space-y-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+            >
+                <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <AutoFitText as="h3" minFontSize={11} className="text-sm font-semibold text-white">
+                            {summary.tour.name}
+                        </AutoFitText>
+                        <p className="text-xs text-zinc-400 truncate mt-0.5">
+                            {summary.currentVenueCity}
+                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            {summary.currentVenueName}
+                            {summary.totalStops > 0 && (
+                                <>
+                                    <span className="mx-1.5" aria-hidden="true">·</span>
+                                    <span className="tabular-nums">
+                                        Stop {summary.stopNumber}/{summary.totalStops}
+                                    </span>
+                                </>
+                            )}
+                        </p>
+                    </div>
+                    <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">
+                        ${formatNumber(summary.totalRevenue)}
+                    </span>
+                </div>
+                <div className="space-y-1.5">
+                    <div className="w-full bg-zinc-700/70 rounded-full h-1.5 overflow-hidden">
+                        <div
+                            className="h-1.5 rounded-full bg-emerald-400 transition-all duration-300"
+                            style={{ width: `${summary.progressPercent}%` }}
+                        />
+                    </div>
+                    <p className="text-xs text-zinc-400 tabular-nums">
+                        {formatNumber(summary.ticketsSold)} / {formatNumber(summary.totalCapacity)} tickets sold
                     </p>
                 </div>
-                <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">
-                    ${formatNumber(summary.totalRevenue)}
-                </span>
-            </div>
-            <div className="space-y-1.5">
-                <div className="w-full bg-zinc-700/70 rounded-full h-1.5 overflow-hidden">
-                    <div
-                        className="h-1.5 rounded-full bg-emerald-400 transition-all duration-300"
-                        style={{ width: `${summary.progressPercent}%` }}
-                    />
-                </div>
-                <p className="text-xs text-zinc-400 tabular-nums">
-                    {formatNumber(summary.ticketsSold)} / {formatNumber(summary.totalCapacity)} tickets sold
-                </p>
-            </div>
-        </button>
+            </button>
+        )}
     </section>
 );
 
@@ -433,6 +503,221 @@ const RegionalPopularityBar: React.FC<{ region: string; score: number; colorClas
     </div>
 );
 
+const GOAL_PRESETS: {
+    kind: PinnedGoalKind;
+    label: string;
+    targets: { value: number; display: string }[];
+}[] = [
+    {
+        kind: 'listeners',
+        label: 'Monthly Listeners',
+        targets: [
+            { value: 100_000, display: '100K' },
+            { value: 1_000_000, display: '1M' },
+            { value: 10_000_000, display: '10M' },
+            { value: 50_000_000, display: '50M' },
+            { value: 100_000_000, display: '100M' },
+            { value: 250_000_000, display: '250M' },
+        ],
+    },
+    {
+        kind: 'money',
+        label: 'Available Balance',
+        targets: [
+            { value: 100_000, display: '$100K' },
+            { value: 1_000_000, display: '$1M' },
+            { value: 10_000_000, display: '$10M' },
+            { value: 50_000_000, display: '$50M' },
+            { value: 100_000_000, display: '$100M' },
+        ],
+    },
+    {
+        kind: 'followers',
+        label: 'Followers',
+        targets: [
+            { value: 100_000, display: '100K' },
+            { value: 1_000_000, display: '1M' },
+            { value: 10_000_000, display: '10M' },
+            { value: 50_000_000, display: '50M' },
+            { value: 100_000_000, display: '100M' },
+        ],
+    },
+    {
+        kind: 'hot100',
+        label: 'Billboard Hot 100',
+        targets: [{ value: 1, display: 'Reach #1' }],
+    },
+];
+
+const UpcomingReleaseCard: React.FC<{
+    upcoming: UpcomingReleaseSummary;
+    onOpen: () => void;
+}> = ({ upcoming, onOpen }) => (
+    <section aria-label="Upcoming Release" className="space-y-2.5">
+        <h2 className="text-base font-semibold text-white">Upcoming Release</h2>
+        <button
+            type="button"
+            onClick={onOpen}
+            className="w-full text-left bg-zinc-800/60 hover:bg-zinc-800/90 border border-zinc-700/60 rounded-2xl p-3.5 flex items-center gap-3.5 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+        >
+            <SafeArtwork
+                src={upcoming.coverArt}
+                alt={upcoming.title}
+                fallbackLabel={upcoming.title}
+                className="w-14 h-14 rounded-xl object-cover flex-shrink-0 bg-zinc-700 shadow-md"
+            />
+            <div className="flex-grow min-w-0">
+                <div className="flex items-center gap-2 text-xs text-zinc-400">
+                    <span className="truncate">{upcoming.type}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums flex-shrink-0">
+                        W{upcoming.releaseDate.week}, {upcoming.releaseDate.year}
+                    </span>
+                </div>
+                <AutoFitText as="h3" minFontSize={11} className="text-sm sm:text-base font-bold text-white mt-0.5">
+                    {upcoming.title}
+                </AutoFitText>
+                <p className="text-xs font-medium text-amber-400 tabular-nums mt-1">
+                    {upcoming.weeksAway === 1
+                        ? 'Drops next week'
+                        : `Drops in ${upcoming.weeksAway} weeks`}
+                    {upcoming.hasCountdownPage && (
+                        <span className="text-zinc-400 font-normal ml-1.5">· Countdown live</span>
+                    )}
+                </p>
+            </div>
+            <ChevronRightIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-300 flex-shrink-0 transition-colors" />
+        </button>
+    </section>
+);
+
+const HottestTrackCard: React.FC<{
+    track: HottestTrackSummary;
+    collapsed: boolean;
+    onToggleCollapse: () => void;
+    onOpen: () => void;
+}> = ({ track, collapsed, onToggleCollapse, onOpen }) => {
+    const { song, weeklyStreams, deltaPercent, direction } = track;
+    const deltaLabel =
+        deltaPercent !== null
+            ? `${direction === 'up' ? '↑' : direction === 'down' ? '↓' : '—'} ${Math.abs(deltaPercent).toFixed(0)}%`
+            : weeklyStreams > 0
+            ? '↑ Hot'
+            : '—';
+    const deltaColor =
+        direction === 'up'
+            ? 'text-emerald-400'
+            : direction === 'down'
+            ? 'text-red-400'
+            : 'text-zinc-400';
+
+    return (
+        <section aria-label="Hottest Track Right Now" className="space-y-2.5">
+            <CollapsibleSectionHeader
+                title="Hottest Track"
+                collapsed={collapsed}
+                onToggle={onToggleCollapse}
+            />
+            {!collapsed && (
+                <button
+                    type="button"
+                    onClick={onOpen}
+                    className="w-full text-left bg-zinc-800/60 hover:bg-zinc-800/90 border border-zinc-700/60 rounded-2xl p-3.5 flex items-center gap-3.5 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                >
+                    <SafeArtwork
+                        src={song.coverArt}
+                        alt={song.title}
+                        fallbackLabel={song.title}
+                        className="w-12 h-12 rounded-lg object-cover flex-shrink-0 bg-zinc-700"
+                    />
+                    <div className="flex-grow min-w-0">
+                        <AutoFitText as="h3" minFontSize={10} className="text-sm font-semibold text-white">
+                            {song.title}
+                        </AutoFitText>
+                        <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-0.5 text-xs">
+                            <span className="text-zinc-300 font-medium tabular-nums">
+                                {weeklyStreams > 0
+                                    ? `${formatNumber(weeklyStreams)} / wk`
+                                    : `${formatNumber(song.streams || 0)} total`}
+                            </span>
+                            <span aria-hidden="true" className="text-zinc-600">·</span>
+                            <span className={`font-medium tabular-nums ${deltaColor}`}>
+                                {deltaLabel}
+                            </span>
+                        </div>
+                    </div>
+                    <ChevronRightIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-300 flex-shrink-0 transition-colors" />
+                </button>
+            )}
+        </section>
+    );
+};
+
+const BuzzLineStrip: React.FC<{
+    buzz: BuzzLine;
+    onOpen: () => void;
+}> = ({ buzz, onOpen }) => (
+    <button
+        type="button"
+        onClick={onOpen}
+        className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-800/50 hover:bg-zinc-800/80 border border-zinc-700/50 flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+    >
+        <div className="flex items-center gap-2 min-w-0 flex-grow">
+            <span className="text-[11px] font-semibold text-red-400 whitespace-nowrap flex-shrink-0">
+                {buzz.source}
+            </span>
+            <span aria-hidden="true" className="text-zinc-600 flex-shrink-0">·</span>
+            <AutoFitText as="span" minFontSize={10} className="text-xs text-zinc-200 min-w-0">
+                {buzz.text}
+            </AutoFitText>
+        </div>
+        <ChevronRightIcon className="w-3.5 h-3.5 text-zinc-500 flex-shrink-0" />
+    </button>
+);
+
+const RecentMilestonesCard: React.FC<{
+    items: MilestoneItem[];
+    collapsed: boolean;
+    onToggleCollapse: () => void;
+    onSelect: (view: MilestoneItem['view']) => void;
+}> = ({ items, collapsed, onToggleCollapse, onSelect }) => {
+    if (items.length === 0) return null;
+
+    return (
+        <section aria-label="Recent Milestones" className="space-y-3">
+            <CollapsibleSectionHeader
+                title="Recent Milestones"
+                count={items.length}
+                collapsed={collapsed}
+                onToggle={onToggleCollapse}
+            />
+            {!collapsed && (
+                <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
+                    {items.map((item) => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => onSelect(item.view)}
+                            className="w-full px-4 py-3 flex items-center gap-3 text-left hover:bg-zinc-700/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                        >
+                            <span className="w-11 flex-shrink-0 text-center text-xs font-bold tabular-nums text-amber-400">
+                                {item.badge}
+                            </span>
+                            <div className="flex-grow min-w-0">
+                                <AutoFitText as="p" minFontSize={10} className="text-sm font-semibold text-white">
+                                    {item.title}
+                                </AutoFitText>
+                                <p className="text-xs text-zinc-400 truncate mt-0.5">{item.detail}</p>
+                            </div>
+                            <ChevronRightIcon className="w-3.5 h-3.5 text-zinc-500 flex-shrink-0" />
+                        </button>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+};
+
 const HomeTab: React.FC = () => {
     const { gameState, dispatch, activeArtist, activeArtistData, allPlayerArtists } = useGame();
     const {
@@ -446,11 +731,17 @@ const HomeTab: React.FC = () => {
 
     const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
     const [isPopularityExpanded, setIsPopularityExpanded] = useState(false);
+    const [isSpendExpanded, setIsSpendExpanded] = useState(false);
+    const [isGoalPickerOpen, setIsGoalPickerOpen] = useState(false);
     const [bannerLoadFailed, setBannerLoadFailed] = useState(false);
     const [isRepositioning, setIsRepositioning] = useState(false);
     const [dragStartY, setDragStartY] = useState<number | null>(null);
     const [dragOriginPos, setDragOriginPos] = useState<number>(50);
     const [previewPosY, setPreviewPosY] = useState<number | null>(null);
+    const [headerTint, setHeaderTint] = useState<string | null>(null);
+    const [prevSnapshot, setPrevSnapshot] = useState<MetricSnapshot | null>(null);
+    const [pinnedGoal, setPinnedGoal] = useState<PinnedGoal | null>(null);
+    const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
 
     const avatarInputRef = useRef<HTMLInputElement>(null);
     const bannerInputRef = useRef<HTMLInputElement>(null);
@@ -459,6 +750,7 @@ const HomeTab: React.FC = () => {
     const homeBannerImage = activeArtistData?.homeBannerImage ?? null;
     const savedBannerPosY = clampBannerPositionY(activeArtistData?.homeBannerPositionY ?? 50);
     const activeBannerPosY = previewPosY ?? savedBannerPosY;
+    const artistStorageId = activeArtist?.id ?? null;
 
     useEffect(() => {
         setBannerLoadFailed(false);
@@ -467,6 +759,165 @@ const HomeTab: React.FC = () => {
             setPreviewPosY(null);
         }
     }, [homeBannerImage, activeArtist?.image]);
+
+    // Load artist-specific pinned goal & collapsed section preferences
+    useEffect(() => {
+        if (!artistStorageId) return;
+        try {
+            const rawGoal = window.localStorage.getItem(`redmic_home_goal_${artistStorageId}`);
+            setPinnedGoal(rawGoal ? (JSON.parse(rawGoal) as PinnedGoal) : null);
+        } catch {
+            setPinnedGoal(null);
+        }
+        try {
+            const rawCollapsed = window.localStorage.getItem(`redmic_home_collapsed_${artistStorageId}`);
+            setCollapsedSections(rawCollapsed ? (JSON.parse(rawCollapsed) as Record<string, boolean>) : {});
+        } catch {
+            setCollapsedSections({});
+        }
+        setIsSpendExpanded(false);
+    }, [artistStorageId]);
+
+    const savePinnedGoal = (goal: PinnedGoal | null) => {
+        setPinnedGoal(goal);
+        if (!artistStorageId) return;
+        try {
+            if (goal) {
+                window.localStorage.setItem(`redmic_home_goal_${artistStorageId}`, JSON.stringify(goal));
+            } else {
+                window.localStorage.removeItem(`redmic_home_goal_${artistStorageId}`);
+            }
+        } catch {
+            // Ignore storage quota errors
+        }
+    };
+
+    const toggleSection = (key: string) => {
+        setCollapsedSections((prev) => {
+            const next = { ...prev, [key]: !prev[key] };
+            if (artistStorageId) {
+                try {
+                    window.localStorage.setItem(`redmic_home_collapsed_${artistStorageId}`, JSON.stringify(next));
+                } catch {
+                    // Ignore storage quota errors
+                }
+            }
+            return next;
+        });
+    };
+
+    // Track weekly snapshots in localStorage to show inline gains/losses
+    const totalWeeksNow = toTotalWeeks(date);
+    const snapMoney = activeArtistData?.money ?? 0;
+    const snapListeners = activeArtistData?.monthlyListeners ?? 0;
+    const snapFollowers = activeArtistData?.followers ?? 0;
+
+    useEffect(() => {
+        if (!artistStorageId || !activeArtistData) {
+            setPrevSnapshot(null);
+            return;
+        }
+        const key = `redmic_home_snapshot_${artistStorageId}`;
+        const current: MetricSnapshot = {
+            money: snapMoney,
+            listeners: snapListeners,
+            followers: snapFollowers,
+        };
+        try {
+            const raw = window.localStorage.getItem(key);
+            if (!raw) {
+                window.localStorage.setItem(key, JSON.stringify({ totalWeeks: totalWeeksNow, current, prev: null }));
+                setPrevSnapshot(null);
+                return;
+            }
+            const parsed = JSON.parse(raw) as {
+                totalWeeks: number;
+                current: MetricSnapshot;
+                prev: MetricSnapshot | null;
+            };
+            if (totalWeeksNow === parsed.totalWeeks) {
+                setPrevSnapshot(parsed.prev ?? null);
+                window.localStorage.setItem(
+                    key,
+                    JSON.stringify({ totalWeeks: totalWeeksNow, current, prev: parsed.prev ?? null })
+                );
+            } else if (totalWeeksNow > parsed.totalWeeks) {
+                const nextPrev = parsed.current ?? null;
+                setPrevSnapshot(nextPrev);
+                window.localStorage.setItem(
+                    key,
+                    JSON.stringify({ totalWeeks: totalWeeksNow, current, prev: nextPrev })
+                );
+            } else {
+                setPrevSnapshot(null);
+                window.localStorage.setItem(key, JSON.stringify({ totalWeeks: totalWeeksNow, current, prev: null }));
+            }
+        } catch {
+            setPrevSnapshot(null);
+        }
+    }, [artistStorageId, totalWeeksNow, snapMoney, snapListeners, snapFollowers, Boolean(activeArtistData)]);
+
+    // Extract contrast-safe header accent tint from banner or avatar image
+    const tintSourceUrl =
+        homeBannerImage && !bannerLoadFailed
+            ? homeBannerImage
+            : activeArtist?.image && !bannerLoadFailed
+            ? activeArtist.image
+            : null;
+
+    useEffect(() => {
+        if (!tintSourceUrl) {
+            setHeaderTint(null);
+            return;
+        }
+        let cancelled = false;
+        const img = new Image();
+        if (!tintSourceUrl.startsWith('data:')) {
+            img.crossOrigin = 'anonymous';
+        }
+        img.onload = () => {
+            if (cancelled) return;
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 16;
+                canvas.height = 16;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    setHeaderTint(null);
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, 16, 16);
+                const data = ctx.getImageData(0, 0, 16, 16).data;
+                let rSum = 0;
+                let gSum = 0;
+                let bSum = 0;
+                let count = 0;
+                for (let i = 0; i < data.length; i += 4) {
+                    if (data[i + 3] >= 128) {
+                        rSum += data[i];
+                        gSum += data[i + 1];
+                        bSum += data[i + 2];
+                        count += 1;
+                    }
+                }
+                if (count === 0) {
+                    setHeaderTint(null);
+                    return;
+                }
+                setHeaderTint(clampHeaderTintRgb(rSum / count, gSum / count, bSum / count));
+            } catch {
+                // CORS-tainted canvas falls back cleanly to neutral dark zinc
+                if (!cancelled) setHeaderTint(null);
+            }
+        };
+        img.onerror = () => {
+            if (!cancelled) setHeaderTint(null);
+        };
+        img.src = tintSourceUrl;
+        return () => {
+            cancelled = true;
+        };
+    }, [tintSourceUrl]);
 
     const regionalScores = useMemo(() => {
         if (!activeArtist || !activeArtistData) return [];
@@ -490,6 +941,27 @@ const HomeTab: React.FC = () => {
         billboardTopAlbums,
         spotifyGlobal50,
     ]);
+
+    const hottestTrack = useMemo(() => {
+        if (!activeArtistData) return null;
+        const excludeSongId =
+            latestReleaseSpotlight &&
+            latestReleaseSpotlight.release.type === 'Single' &&
+            Array.isArray(latestReleaseSpotlight.release.songIds) &&
+            latestReleaseSpotlight.release.songIds.length === 1
+                ? latestReleaseSpotlight.release.songIds[0]
+                : null;
+        return computeHottestTrack(activeArtistData.songs, excludeSongId);
+    }, [activeArtistData?.songs, latestReleaseSpotlight]);
+
+    const upcomingRelease = useMemo(() => {
+        if (!activeArtistData) return null;
+        return computeUpcomingRelease(
+            activeArtistData.labelSubmissions,
+            activeArtistData.releases,
+            date
+        );
+    }, [activeArtistData?.labelSubmissions, activeArtistData?.releases, date]);
 
     const weeklyMomentum = useMemo(() => {
         if (!activeArtistData) {
@@ -535,6 +1007,52 @@ const HomeTab: React.FC = () => {
         billboardTopAlbums,
     ]);
 
+    const bestHot100Rank = useMemo(() => {
+        if (!activeArtistData || !Array.isArray(billboardHot100)) return null;
+        const songIds = new Set((Array.isArray(activeArtistData.songs) ? activeArtistData.songs : []).map((s) => s.id));
+        let best: number | null = null;
+        for (const entry of billboardHot100) {
+            if (entry.isPlayerSong && entry.songId && songIds.has(entry.songId)) {
+                const candidate = Number.isFinite(entry.peak) ? entry.peak : entry.rank;
+                if (best === null || candidate < best) best = candidate;
+            }
+        }
+        return best;
+    }, [activeArtistData?.songs, billboardHot100]);
+
+    const recentMilestones = useMemo(() => {
+        if (!activeArtistData) return [];
+        const songIds = new Set((Array.isArray(activeArtistData.songs) ? activeArtistData.songs : []).map((s) => s.id));
+        return computeRecentMilestones({
+            grammyHistory: activeArtistData.grammyHistory,
+            oscarHistory: activeArtistData.oscarHistory,
+            releases: activeArtistData.releases,
+            tours: activeArtistData.tours,
+            firstChartEntry: activeArtistData.firstChartEntry,
+            voguePhotoshoots: activeArtistData.voguePhotoshoots,
+            billboardHot100,
+            playerSongIds: songIds,
+        });
+    }, [
+        activeArtistData?.grammyHistory,
+        activeArtistData?.oscarHistory,
+        activeArtistData?.releases,
+        activeArtistData?.tours,
+        activeArtistData?.firstChartEntry,
+        activeArtistData?.voguePhotoshoots,
+        activeArtistData?.songs,
+        billboardHot100,
+    ]);
+
+    const buzzLine = useMemo(() => {
+        if (!activeArtistData) return null;
+        return computeBuzzLine(
+            activeArtistData.xTrends,
+            activeArtistData.releases,
+            activeArtistData.inbox
+        );
+    }, [activeArtistData?.xTrends, activeArtistData?.releases, activeArtistData?.inbox]);
+
     const activeTourSummary = useMemo(() => {
         if (!activeArtistData) return null;
         return computeActiveTourSummary(activeArtistData.tours);
@@ -545,10 +1063,39 @@ const HomeTab: React.FC = () => {
         return computeContractProgress(activeArtistData.contract, date);
     }, [activeArtistData?.contract, date]);
 
-    const weeklyPromoBurn = useMemo(() => {
-        if (!activeArtistData) return 0;
-        return computeWeeklyPromoBurn(activeArtistData.promotions);
-    }, [activeArtistData?.promotions]);
+    const expenseBreakdown = useMemo(() => {
+        if (!activeArtistData) return { totalWeekly: 0, items: [] };
+        return computeWeeklyExpenseBreakdown(
+            activeArtistData.promotions,
+            activeArtistData.securityTeamId,
+            activeArtistData.manager,
+            SECURITY_TEAMS,
+            MANAGERS
+        );
+    }, [
+        activeArtistData?.promotions,
+        activeArtistData?.securityTeamId,
+        activeArtistData?.manager,
+    ]);
+
+    const weeklyDeltas = useMemo(
+        () =>
+            computeWeeklyDeltas(
+                { money: snapMoney, listeners: snapListeners, followers: snapFollowers },
+                prevSnapshot
+            ),
+        [snapMoney, snapListeners, snapFollowers, prevSnapshot]
+    );
+
+    const pinnedGoalProgress = useMemo(() => {
+        if (!pinnedGoal || !activeArtistData) return null;
+        return computePinnedGoalProgress(pinnedGoal, {
+            money: activeArtistData.money,
+            listeners: activeArtistData.monthlyListeners,
+            followers: activeArtistData.followers,
+            bestHot100Rank,
+        });
+    }, [pinnedGoal, activeArtistData, bestHot100Rank]);
 
     if (!activeArtistData || !activeArtist) return null;
 
@@ -787,8 +1334,89 @@ const HomeTab: React.FC = () => {
                 </div>
             )}
 
+            {/* Pinned Goal Picker Modal */}
+            {isGoalPickerOpen && (
+                <div
+                    className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+                    onClick={() => setIsGoalPickerOpen(false)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Pin a Career Goal"
+                        className="bg-zinc-900 border border-zinc-700/80 rounded-2xl p-5 w-full max-w-sm shadow-2xl space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-lg font-bold text-white">Pin a Goal</h2>
+                            <button
+                                type="button"
+                                onClick={() => setIsGoalPickerOpen(false)}
+                                className="text-xs font-medium text-zinc-400 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 transition-colors"
+                            >
+                                Close
+                            </button>
+                        </div>
+
+                        <div className="space-y-3.5 max-h-[60vh] overflow-y-auto pr-0.5">
+                            {GOAL_PRESETS.map((group) => (
+                                <div key={group.kind} className="space-y-2">
+                                    <p className="text-xs font-semibold text-zinc-400">{group.label}</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {group.targets.map((target) => {
+                                            const isSelected =
+                                                pinnedGoal?.kind === group.kind &&
+                                                pinnedGoal?.target === target.value;
+                                            return (
+                                                <button
+                                                    key={`${group.kind}-${target.value}`}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        savePinnedGoal({ kind: group.kind, target: target.value });
+                                                        setIsGoalPickerOpen(false);
+                                                    }}
+                                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors tabular-nums ${
+                                                        isSelected
+                                                            ? 'bg-red-600 text-white'
+                                                            : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70'
+                                                    }`}
+                                                >
+                                                    {target.display}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {pinnedGoal && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    savePinnedGoal(null);
+                                    setIsGoalPickerOpen(false);
+                                }}
+                                className="w-full py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-red-400 hover:bg-zinc-800/80 transition-colors border border-zinc-800"
+                            >
+                                Clear pinned goal
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Artist Header Banner */}
-            <header className="relative">
+            <header
+                className="relative"
+                style={
+                    headerTint
+                        ? {
+                              background: `linear-gradient(180deg, ${headerTint} 0%, rgba(24, 24, 27, 0) 92%)`,
+                          }
+                        : undefined
+                }
+            >
                 <div
                     ref={bannerBoxRef}
                     tabIndex={isRepositioning ? 0 : -1}
@@ -798,7 +1426,7 @@ const HomeTab: React.FC = () => {
                     onPointerCancel={handleBannerPointerUp}
                     onKeyDown={handleBannerKeyDown}
                     aria-label={isRepositioning ? 'Drag vertically or use arrow keys to reposition header image' : undefined}
-                    className={`relative h-44 sm:h-52 md:h-60 w-full overflow-hidden bg-zinc-950 md:rounded-b-3xl ${
+                    className={`relative h-32 sm:h-48 md:h-56 w-full overflow-hidden bg-zinc-950 md:rounded-b-3xl ${
                         isRepositioning ? 'cursor-ns-resize touch-none ring-2 ring-inset ring-white/40' : ''
                     }`}
                 >
@@ -825,6 +1453,17 @@ const HomeTab: React.FC = () => {
                         <div className="w-full h-full bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-950" />
                     )}
 
+                    {/* Auto-tinted subtle ambient wash */}
+                    {headerTint && (
+                        <div
+                            className="absolute inset-0 pointer-events-none opacity-45"
+                            style={{
+                                background: `radial-gradient(ellipse at top left, ${headerTint}, transparent 75%)`,
+                            }}
+                            aria-hidden="true"
+                        />
+                    )}
+
                     {/* Measured contrast scrim */}
                     <div
                         className="absolute inset-0 bg-gradient-to-t from-zinc-900 via-zinc-900/45 to-black/35 pointer-events-none"
@@ -841,7 +1480,7 @@ const HomeTab: React.FC = () => {
                     )}
 
                     {/* Top utility row inside banner */}
-                    <div className="absolute top-0 left-0 right-0 p-4 sm:px-6 flex items-center justify-between gap-2">
+                    <div className="absolute top-0 left-0 right-0 p-3 sm:p-4 sm:px-6 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                             <p className="text-xs sm:text-sm font-medium text-white/90 drop-shadow-sm truncate tabular-nums">
                                 Week {date.week}, {date.year}
@@ -856,7 +1495,7 @@ const HomeTab: React.FC = () => {
                             {careerMode === 'group' && (
                                 <button
                                     onClick={() => setIsSwitcherOpen(true)}
-                                    className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-xs font-medium text-white flex items-center gap-1 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                                    className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-xs font-medium text-white flex items-center gap-1 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                                 >
                                     <span>Switch</span>
                                     <ChevronDownIcon className="w-3.5 h-3.5" />
@@ -867,7 +1506,7 @@ const HomeTab: React.FC = () => {
                                     <button
                                         onClick={() => setIsRepositioning((prev) => !prev)}
                                         aria-label={isRepositioning ? 'Finish repositioning header' : 'Reposition header image'}
-                                        className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg backdrop-blur-md border text-xs font-medium text-white transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                                        className={`min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg backdrop-blur-md border text-xs font-medium text-white transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
                                             isRepositioning
                                                 ? 'bg-red-600/90 border-red-400/50 hover:bg-red-600'
                                                 : 'bg-black/45 border-white/15 hover:bg-black/65'
@@ -878,7 +1517,7 @@ const HomeTab: React.FC = () => {
                                     <button
                                         onClick={handleRemoveBanner}
                                         aria-label="Remove custom header photo"
-                                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                                     >
                                         <TrashIcon className="w-3.5 h-3.5" />
                                     </button>
@@ -887,7 +1526,7 @@ const HomeTab: React.FC = () => {
                             <button
                                 onClick={() => bannerInputRef.current?.click()}
                                 aria-label="Change header photo"
-                                className="min-h-[38px] min-w-[38px] sm:min-w-0 justify-center px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-xs font-medium text-white flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                                className="min-h-[36px] min-w-[36px] sm:min-w-0 justify-center px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/15 text-xs font-medium text-white flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                             >
                                 <CameraIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                                 <span className="hidden sm:inline">Edit Header</span>
@@ -897,9 +1536,9 @@ const HomeTab: React.FC = () => {
                 </div>
 
                 {/* Profile Identity Block */}
-                <div className="px-4 sm:px-6 relative z-10 -mt-12 sm:-mt-14 pb-5">
-                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
-                        <div className="flex items-end gap-4 min-w-0">
+                <div className="px-4 sm:px-6 relative z-10 -mt-10 sm:-mt-14 pb-3.5 sm:pb-5">
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4">
+                        <div className="flex items-end gap-3.5 sm:gap-4 min-w-0">
                             <div className="relative flex-shrink-0 group">
                                 <button
                                     type="button"
@@ -911,7 +1550,7 @@ const HomeTab: React.FC = () => {
                                         src={activeArtist.image}
                                         alt={activeArtist.name}
                                         fallbackLabel={activeArtist.name}
-                                        className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover border-4 border-zinc-900 bg-zinc-800 shadow-2xl"
+                                        className="w-20 h-20 sm:w-28 sm:h-28 rounded-full object-cover border-4 border-zinc-900 bg-zinc-800 shadow-2xl"
                                     />
                                     <span
                                         className="absolute inset-1 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center justify-center text-white"
@@ -921,18 +1560,18 @@ const HomeTab: React.FC = () => {
                                     </span>
                                 </button>
                                 <span
-                                    className="absolute bottom-1 right-1 w-7 h-7 rounded-full bg-zinc-800 border-2 border-zinc-900 ring-1 ring-white/10 flex items-center justify-center text-zinc-200 pointer-events-none sm:hidden"
+                                    className="absolute bottom-0.5 right-0.5 w-6 h-6 rounded-full bg-zinc-800 border-2 border-zinc-900 ring-1 ring-white/10 flex items-center justify-center text-zinc-200 pointer-events-none sm:hidden"
                                     aria-hidden="true"
                                 >
-                                    <CameraIcon className="w-3.5 h-3.5" />
+                                    <CameraIcon className="w-3 h-3" />
                                 </span>
                             </div>
 
                             <div className="min-w-0 pb-0.5">
-                                <AutoFitText as="h1" minFontSize={11} className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                                <AutoFitText as="h1" minFontSize={11} className="text-xl sm:text-3xl font-bold tracking-tight text-white">
                                     {activeArtist.name}
                                 </AutoFitText>
-                                <p className="text-xs sm:text-sm text-zinc-400 mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
+                                <p className="text-[11px] sm:text-sm text-zinc-400 mt-0.5 sm:mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
                                     {artistMetaParts.map((part, idx) => (
                                         <React.Fragment key={`${part}-${idx}`}>
                                             {idx > 0 && <span aria-hidden="true">·</span>}
@@ -943,7 +1582,7 @@ const HomeTab: React.FC = () => {
 
                                 {/* Real Album Quota Tracker when signed */}
                                 {contractProgress && (
-                                    <div className="flex items-center gap-2.5 mt-2 max-w-[260px]">
+                                    <div className="flex items-center gap-2 mt-1.5 max-w-[260px]">
                                         <div className="flex-grow bg-zinc-800 rounded-full h-1.5 overflow-hidden">
                                             <div
                                                 className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -953,27 +1592,58 @@ const HomeTab: React.FC = () => {
                                             />
                                         </div>
                                         <span className="text-[11px] text-zinc-400 tabular-nums whitespace-nowrap">
-                                            {contractProgress.albumsReleased} / {contractProgress.albumQuota} albums delivered
+                                            {contractProgress.albumsReleased} / {contractProgress.albumQuota} albums
                                         </span>
                                     </div>
                                 )}
                             </div>
                         </div>
 
-                        <div className="flex items-baseline justify-between sm:block sm:text-right flex-shrink-0 pt-3 mt-1 border-t border-zinc-800/80 sm:border-t-0 sm:pt-0 sm:mt-0 sm:pl-4">
-                            <p className="text-xs font-medium text-zinc-400">Available Balance</p>
-                            <div className="min-w-0 max-w-[180px] sm:max-w-[220px]">
+                        <div className="flex items-start justify-between sm:block sm:text-right flex-shrink-0 pt-2.5 mt-0.5 border-t border-zinc-800/80 sm:border-t-0 sm:pt-0 sm:mt-0 sm:pl-4">
+                            <p className="text-xs font-medium text-zinc-400 mt-0.5 sm:mt-0">Available Balance</p>
+                            <div className="min-w-0 max-w-[190px] sm:max-w-[230px]">
                                 <AutoFitText as="p" minFontSize={13} align="right" className="text-xl sm:text-3xl font-bold tracking-tight text-emerald-400 tabular-nums sm:mt-0.5">
                                     ${formatNumber(money)}
                                 </AutoFitText>
-                                {weeklyPromoBurn > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => dispatch({ type: 'CHANGE_VIEW', payload: 'promote' })}
-                                        className="text-[11px] font-medium text-red-400 hover:text-red-300 tabular-nums mt-0.5 transition-colors block ml-auto"
-                                    >
-                                        -${formatNumber(weeklyPromoBurn)}/wk promo
-                                    </button>
+                                <InlineDelta value={weeklyDeltas.money} isCurrency align="right" />
+                                {expenseBreakdown.totalWeekly > 0 && (
+                                    <div className="relative mt-0.5 flex flex-col items-end">
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsSpendExpanded((prev) => !prev)}
+                                            aria-expanded={isSpendExpanded}
+                                            className="inline-flex items-center gap-1 text-[11px] font-medium text-red-400 hover:text-red-300 tabular-nums transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                                        >
+                                            <span>-${formatNumber(expenseBreakdown.totalWeekly)}/wk</span>
+                                            <ChevronDownIcon
+                                                className={`w-3 h-3 transition-transform duration-200 ${
+                                                    isSpendExpanded ? 'rotate-180' : ''
+                                                }`}
+                                            />
+                                        </button>
+                                        {isSpendExpanded && (
+                                            <div className="mt-1.5 sm:absolute sm:right-0 sm:top-full sm:z-30 w-52 bg-zinc-800/95 backdrop-blur-md border border-zinc-700/80 rounded-xl p-2 shadow-2xl space-y-1 text-left">
+                                                {expenseBreakdown.items.map((item) => (
+                                                    <button
+                                                        key={item.id}
+                                                        type="button"
+                                                        onClick={() => dispatch({ type: 'CHANGE_VIEW', payload: item.view })}
+                                                        className="w-full px-2 py-1.5 rounded-lg hover:bg-zinc-700/60 flex items-center justify-between gap-2 transition-colors"
+                                                    >
+                                                        <span className="text-[11px] text-zinc-200 truncate">
+                                                            {item.label}
+                                                            {item.note && (
+                                                                <span className="text-zinc-500 ml-1">{item.note}</span>
+                                                            )}
+                                                        </span>
+                                                        <span className="text-[11px] font-medium text-red-400 tabular-nums flex-shrink-0">
+                                                            -${formatNumber(item.amount)}
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
                                 )}
                             </div>
                         </div>
@@ -987,13 +1657,13 @@ const HomeTab: React.FC = () => {
                     <button
                         type="button"
                         onClick={() => dispatch({ type: 'CHANGE_VIEW', payload: 'spotify' })}
-                        className="py-3.5 px-2 min-w-0 flex flex-col items-center justify-start hover:bg-zinc-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                        className="py-2.5 sm:py-3.5 px-2 min-w-0 flex flex-col items-center justify-start hover:bg-zinc-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
                     >
                         <AutoFitText
                             as="p"
                             minFontSize={11}
                             align="center"
-                            className="text-lg sm:text-xl font-bold text-white tabular-nums"
+                            className="text-base sm:text-xl font-bold text-white tabular-nums"
                         >
                             {formatNumber(monthlyListeners)}
                         </AutoFitText>
@@ -1005,6 +1675,7 @@ const HomeTab: React.FC = () => {
                         >
                             Monthly Listeners
                         </AutoFitText>
+                        <InlineDelta value={weeklyDeltas.listeners} align="center" />
                         {(weeklyMomentum.sparklineValues.length >= 2 || momentumText) && (
                             <div className="mt-1 flex items-center justify-center gap-1.5 min-w-0 max-w-full">
                                 <MomentumSparkline
@@ -1022,13 +1693,13 @@ const HomeTab: React.FC = () => {
                     <button
                         type="button"
                         onClick={() => dispatch({ type: 'CHANGE_VIEW', payload: 'catalog' })}
-                        className="py-3.5 px-2 min-w-0 flex flex-col items-center justify-start hover:bg-zinc-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                        className="py-2.5 sm:py-3.5 px-2 min-w-0 flex flex-col items-center justify-start hover:bg-zinc-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
                     >
                         <AutoFitText
                             as="p"
                             minFontSize={11}
                             align="center"
-                            className="text-lg sm:text-xl font-bold text-white tabular-nums"
+                            className="text-base sm:text-xl font-bold text-white tabular-nums"
                         >
                             {releasedSongCount}
                         </AutoFitText>
@@ -1044,13 +1715,13 @@ const HomeTab: React.FC = () => {
                     <button
                         type="button"
                         onClick={() => dispatch({ type: 'CHANGE_VIEW', payload: 'spotifyForArtists' })}
-                        className="py-3.5 px-2 min-w-0 flex flex-col items-center justify-start hover:bg-zinc-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                        className="py-2.5 sm:py-3.5 px-2 min-w-0 flex flex-col items-center justify-start hover:bg-zinc-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
                     >
                         <AutoFitText
                             as="p"
                             minFontSize={11}
                             align="center"
-                            className="text-lg sm:text-xl font-bold text-white tabular-nums"
+                            className="text-base sm:text-xl font-bold text-white tabular-nums"
                         >
                             {formatNumber(followers)}
                         </AutoFitText>
@@ -1062,17 +1733,111 @@ const HomeTab: React.FC = () => {
                         >
                             Followers
                         </AutoFitText>
+                        <InlineDelta value={weeklyDeltas.followers} align="center" />
                     </button>
                 </div>
             </section>
+
+            {/* Buzz Line + Pinned Goal Strip */}
+            <div className="px-4 sm:px-6 mt-3 sm:mt-4 space-y-2.5">
+                {pinnedGoal && pinnedGoalProgress ? (
+                    <>
+                        {buzzLine && (
+                            <BuzzLineStrip
+                                buzz={buzzLine}
+                                onOpen={() => dispatch({ type: 'CHANGE_VIEW', payload: buzzLine.view })}
+                            />
+                        )}
+                        <div className="px-3.5 py-2.5 rounded-xl bg-zinc-800/45 border border-zinc-700/50 space-y-1.5">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-xs font-semibold text-white truncate">
+                                        {pinnedGoalProgress.label}
+                                    </span>
+                                    {pinnedGoal.kind !== 'hot100' && (
+                                        <span className="text-[11px] text-zinc-400 tabular-nums whitespace-nowrap">
+                                            {pinnedGoal.kind === 'money' ? '$' : ''}
+                                            {formatNumber(
+                                                pinnedGoal.kind === 'money'
+                                                    ? money
+                                                    : pinnedGoal.kind === 'followers'
+                                                    ? followers
+                                                    : monthlyListeners
+                                            )}{' '}
+                                            / {pinnedGoal.kind === 'money' ? '$' : ''}
+                                            {formatNumber(pinnedGoal.target)}
+                                        </span>
+                                    )}
+                                    {pinnedGoalProgress.isComplete && (
+                                        <span className="text-[10px] font-semibold text-emerald-400 whitespace-nowrap">
+                                            Hit
+                                        </span>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsGoalPickerOpen(true)}
+                                    className="text-[11px] font-medium text-zinc-400 hover:text-white transition-colors whitespace-nowrap flex-shrink-0"
+                                >
+                                    Edit
+                                </button>
+                            </div>
+                            <div className="w-full bg-zinc-700/60 rounded-full h-1.5 overflow-hidden">
+                                <div
+                                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                                        pinnedGoalProgress.isComplete ? 'bg-emerald-400' : 'bg-red-500'
+                                    }`}
+                                    style={{ width: `${pinnedGoalProgress.percent}%` }}
+                                />
+                            </div>
+                        </div>
+                    </>
+                ) : (
+                    <div className="flex items-stretch gap-2">
+                        {buzzLine && (
+                            <div className="flex-grow min-w-0">
+                                <BuzzLineStrip
+                                    buzz={buzzLine}
+                                    onOpen={() => dispatch({ type: 'CHANGE_VIEW', payload: buzzLine.view })}
+                                />
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setIsGoalPickerOpen(true)}
+                            className={`text-xs font-medium text-zinc-300 hover:text-white bg-zinc-800/50 hover:bg-zinc-800/80 border border-zinc-700/50 transition-colors px-3 py-2.5 rounded-xl whitespace-nowrap flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                                !buzzLine ? 'ml-auto' : ''
+                            }`}
+                        >
+                            + Pin Goal
+                        </button>
+                    </div>
+                )}
+            </div>
 
             {/* Action Needed Strip (hidden when empty) */}
             <ActionNeededStrip items={actionItems} onSelect={handleActionSelect} />
 
             {/* Main Dashboard Grid */}
-            <div className="px-4 sm:px-6 mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Left Column: Latest Release, Popularity & Hype, Active Tour */}
-                <div className="lg:col-span-5 space-y-6">
+            <div className="px-4 sm:px-6 mt-4 sm:mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+                {/* Left Column: Upcoming, Latest Release, Hottest Track, Popularity & Hype, Active Tour */}
+                <div className="lg:col-span-5 space-y-5 sm:space-y-6">
+                    {upcomingRelease && (
+                        <UpcomingReleaseCard
+                            upcoming={upcomingRelease}
+                            onOpen={() => {
+                                if (upcomingRelease.submissionId) {
+                                    dispatch({
+                                        type: 'GO_TO_LABEL_PLAN',
+                                        payload: { submissionId: upcomingRelease.submissionId },
+                                    });
+                                } else {
+                                    dispatch({ type: 'CHANGE_VIEW', payload: 'releaseHub' });
+                                }
+                            }}
+                        />
+                    )}
+
                     {latestReleaseSpotlight && (
                         <LatestReleaseCard
                             spotlight={latestReleaseSpotlight}
@@ -1086,91 +1851,119 @@ const HomeTab: React.FC = () => {
                         />
                     )}
 
+                    {hottestTrack && (
+                        <HottestTrackCard
+                            track={hottestTrack}
+                            collapsed={Boolean(collapsedSections.hottestTrack)}
+                            onToggleCollapse={() => toggleSection('hottestTrack')}
+                            onOpen={() => dispatch({ type: 'CHANGE_VIEW', payload: 'spotify' })}
+                        />
+                    )}
+
                     <section
                         aria-label="Popularity and Hype"
-                        className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl p-5 space-y-4"
+                        className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl p-4 sm:p-5 space-y-4"
                     >
-                        <div>
-                            <button
-                                type="button"
-                                onClick={() => setIsPopularityExpanded((prev) => !prev)}
-                                aria-expanded={isPopularityExpanded}
-                                className="w-full text-left flex items-center justify-between gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded-md"
-                            >
-                                <span className="flex items-center gap-2">
-                                    <StarIcon className="w-5 h-5 text-amber-400 flex-shrink-0" />
-                                    <h2 className="text-base font-semibold text-white">Popularity</h2>
-                                    <ChevronDownIcon
-                                        className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${
-                                            isPopularityExpanded ? 'rotate-180' : ''
-                                        }`}
-                                    />
-                                </span>
-                                <span className="text-base font-bold text-white tabular-nums">
-                                    {Math.round(popularity)}
-                                    <span className="text-xs font-normal text-zinc-400">/100</span>
-                                </span>
-                            </button>
+                        <CollapsibleSectionHeader
+                            title="Popularity & Hype"
+                            collapsed={Boolean(collapsedSections.popularityHype)}
+                            onToggle={() => toggleSection('popularityHype')}
+                            rightAction={
+                                collapsedSections.popularityHype ? (
+                                    <span className="text-xs font-medium text-zinc-400 tabular-nums whitespace-nowrap">
+                                        {Math.round(popularity)} · {Math.round(hype)}
+                                    </span>
+                                ) : undefined
+                            }
+                        />
 
-                            <div className="w-full bg-zinc-700/70 rounded-full h-2.5 overflow-hidden mt-2.5">
-                                <div
-                                    className={`bg-gradient-to-r ${getPopularityGradient(popularity)} h-2.5 rounded-full transition-all duration-500 ease-out`}
-                                    style={{ width: popularityWidth }}
-                                />
-                            </div>
-                            <p className="text-xs text-zinc-400 mt-1.5">
-                                Increases streams, views, sales, and likes.
-                            </p>
-
-                            <div
-                                className="grid transition-all duration-300 ease-in-out overflow-hidden"
-                                style={{ gridTemplateRows: isPopularityExpanded ? '1fr' : '0fr' }}
-                            >
-                                <div className="min-h-0">
-                                    <div className="pt-3 mt-3 border-t border-zinc-700/60 space-y-2.5">
-                                        <p className="text-xs font-medium text-zinc-400">
-                                            Regional Breakdown
-                                        </p>
-                                        {regionalScores.map((item) => (
-                                            <RegionalPopularityBar
-                                                key={item.region}
-                                                region={item.region}
-                                                score={item.score}
-                                                colorClass={getPopularitySolid(item.score)}
+                        {!collapsedSections.popularityHype && (
+                            <>
+                                <div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsPopularityExpanded((prev) => !prev)}
+                                        aria-expanded={isPopularityExpanded}
+                                        className="w-full text-left flex items-center justify-between gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded-md"
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            <StarIcon className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                                            <h3 className="text-sm font-semibold text-white">Popularity</h3>
+                                            <ChevronDownIcon
+                                                className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${
+                                                    isPopularityExpanded ? 'rotate-180' : ''
+                                                }`}
                                             />
-                                        ))}
+                                        </span>
+                                        <span className="text-sm font-bold text-white tabular-nums">
+                                            {Math.round(popularity)}
+                                            <span className="text-xs font-normal text-zinc-400">/100</span>
+                                        </span>
+                                    </button>
+
+                                    <div className="w-full bg-zinc-700/70 rounded-full h-2.5 overflow-hidden mt-2">
+                                        <div
+                                            className={`bg-gradient-to-r ${getPopularityGradient(popularity)} h-2.5 rounded-full transition-all duration-500 ease-out`}
+                                            style={{ width: popularityWidth }}
+                                        />
+                                    </div>
+                                    <p className="text-xs text-zinc-400 mt-1.5">
+                                        Increases streams, views, sales, and likes.
+                                    </p>
+
+                                    <div
+                                        className="grid transition-all duration-300 ease-in-out overflow-hidden"
+                                        style={{ gridTemplateRows: isPopularityExpanded ? '1fr' : '0fr' }}
+                                    >
+                                        <div className="min-h-0">
+                                            <div className="pt-3 mt-3 border-t border-zinc-700/60 space-y-2.5">
+                                                <p className="text-xs font-medium text-zinc-400">
+                                                    Regional Breakdown
+                                                </p>
+                                                {regionalScores.map((item) => (
+                                                    <RegionalPopularityBar
+                                                        key={item.region}
+                                                        region={item.region}
+                                                        score={item.score}
+                                                        colorClass={getPopularitySolid(item.score)}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        </div>
 
-                        <div className="border-t border-zinc-700/60 pt-4">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-2">
-                                    <FireIcon className="w-5 h-5 text-red-500 flex-shrink-0" />
-                                    <h2 className="text-base font-semibold text-white">Hype</h2>
-                                </span>
-                                <span className="text-base font-bold text-white tabular-nums">
-                                    {Math.round(hype)}
-                                    <span className="text-xs font-normal text-zinc-400">/100</span>
-                                </span>
-                            </div>
+                                <div className="border-t border-zinc-700/60 pt-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="flex items-center gap-2">
+                                            <FireIcon className="w-4 h-4 text-red-500 flex-shrink-0" />
+                                            <h3 className="text-sm font-semibold text-white">Hype</h3>
+                                        </span>
+                                        <span className="text-sm font-bold text-white tabular-nums">
+                                            {Math.round(hype)}
+                                            <span className="text-xs font-normal text-zinc-400">/100</span>
+                                        </span>
+                                    </div>
 
-                            <div className="w-full bg-zinc-700/70 rounded-full h-2.5 overflow-hidden mt-2.5">
-                                <div
-                                    className="bg-gradient-to-r from-amber-400 via-orange-500 to-red-600 h-2.5 rounded-full transition-all duration-500 ease-out"
-                                    style={{ width: hypeWidth }}
-                                />
-                            </div>
-                            <p className="text-xs text-zinc-400 mt-1.5">
-                                Higher hype drives more weekly streams across your catalog.
-                            </p>
-                        </div>
+                                    <div className="w-full bg-zinc-700/70 rounded-full h-2.5 overflow-hidden mt-2">
+                                        <div
+                                            className="bg-gradient-to-r from-amber-400 via-orange-500 to-red-600 h-2.5 rounded-full transition-all duration-500 ease-out"
+                                            style={{ width: hypeWidth }}
+                                        />
+                                    </div>
+                                    <p className="text-xs text-zinc-400 mt-1.5">
+                                        Higher hype drives more weekly streams across your catalog.
+                                    </p>
+                                </div>
+                            </>
+                        )}
                     </section>
 
                     {activeTourSummary && (
                         <ActiveTourCard
                             summary={activeTourSummary}
+                            collapsed={Boolean(collapsedSections.activeTour)}
+                            onToggleCollapse={() => toggleSection('activeTour')}
                             onOpen={() => {
                                 dispatch({ type: 'SELECT_TOUR', payload: activeTourSummary.tour.id });
                                 dispatch({ type: 'CHANGE_VIEW', payload: 'tourDetail' });
@@ -1179,88 +1972,98 @@ const HomeTab: React.FC = () => {
                     )}
                 </div>
 
-                {/* Right Column: Active Charts, Label Submissions, Unreleased Songs */}
-                <div className="lg:col-span-7 space-y-6">
+                {/* Right Column: Active Charts, Label Submissions, Unreleased Songs, Recent Milestones */}
+                <div className="lg:col-span-7 space-y-5 sm:space-y-6">
                     {activeChartPositions.length > 0 && (
                         <section aria-label="Active Chart Positions" className="space-y-3">
-                            <h2 className="text-base font-semibold text-white">
-                                Charting Now
-                                <span className="text-xs font-normal text-zinc-400 ml-2 tabular-nums">
-                                    {activeChartPositions.length}
-                                </span>
-                            </h2>
-                            <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
-                                {activeChartPositions.map((entry) => (
-                                    <ChartPositionRow
-                                        key={entry.id}
-                                        entry={entry}
-                                        onOpen={() =>
-                                            dispatch({ type: 'CHANGE_VIEW', payload: entry.chartView })
-                                        }
-                                    />
-                                ))}
-                            </div>
+                            <CollapsibleSectionHeader
+                                title="Charting Now"
+                                count={activeChartPositions.length}
+                                collapsed={Boolean(collapsedSections.chartingNow)}
+                                onToggle={() => toggleSection('chartingNow')}
+                            />
+                            {!collapsedSections.chartingNow && (
+                                <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
+                                    {activeChartPositions.map((entry) => (
+                                        <ChartPositionRow
+                                            key={entry.id}
+                                            entry={entry}
+                                            onOpen={() =>
+                                                dispatch({ type: 'CHANGE_VIEW', payload: entry.chartView })
+                                            }
+                                        />
+                                    ))}
+                                </div>
+                            )}
                         </section>
                     )}
 
                     {showLabelSubmissions && (
                         <section aria-label="Submitted to Label" className="space-y-3">
-                            <h2 className="text-base font-semibold text-white">
-                                Submitted to Label
-                                <span className="text-xs font-normal text-zinc-400 ml-2 tabular-nums">
-                                    {labelSubmissions.length}
-                                </span>
-                            </h2>
-                            <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
-                                {labelSubmissions.map((sub) => (
-                                    <SubmissionItem key={sub.id} submission={sub} />
-                                ))}
-                            </div>
+                            <CollapsibleSectionHeader
+                                title="Submitted to Label"
+                                count={safeSubmissions.length}
+                                collapsed={Boolean(collapsedSections.labelSubmissions)}
+                                onToggle={() => toggleSection('labelSubmissions')}
+                            />
+                            {!collapsedSections.labelSubmissions && (
+                                <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
+                                    {safeSubmissions.map((sub) => (
+                                        <SubmissionItem key={sub.id} submission={sub} />
+                                    ))}
+                                </div>
+                            )}
                         </section>
                     )}
 
                     <section aria-label="Unreleased Songs" className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-base font-semibold text-white">
-                                Unreleased Songs
-                                {hasUnreleased && (
-                                    <span className="text-xs font-normal text-zinc-400 ml-2 tabular-nums">
-                                        {unreleasedSongs.length}
-                                    </span>
-                                )}
-                            </h2>
-                            {hasUnreleased && (
-                                <button
-                                    onClick={() => dispatch({ type: 'CHANGE_VIEW', payload: 'releaseHub' })}
-                                    className="flex items-center gap-1 text-xs font-semibold text-red-400 hover:text-red-300 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded-md px-1 py-1"
-                                >
-                                    <span>View All</span>
-                                    <ChevronRightIcon className="w-3.5 h-3.5" />
-                                </button>
-                            )}
-                        </div>
+                        <CollapsibleSectionHeader
+                            title="Unreleased Songs"
+                            count={hasUnreleased ? unreleasedSongs.length : undefined}
+                            collapsed={Boolean(collapsedSections.unreleasedSongs)}
+                            onToggle={() => toggleSection('unreleasedSongs')}
+                            rightAction={
+                                hasUnreleased && !collapsedSections.unreleasedSongs ? (
+                                    <button
+                                        onClick={() => dispatch({ type: 'CHANGE_VIEW', payload: 'releaseHub' })}
+                                        className="flex items-center gap-1 text-xs font-semibold text-red-400 hover:text-red-300 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded-md px-1 py-1"
+                                    >
+                                        <span>View All</span>
+                                        <ChevronRightIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                ) : undefined
+                            }
+                        />
 
-                        {hasUnreleased ? (
-                            <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
-                                {unreleasedSongs
-                                    .slice(0, showLabelSubmissions || activeChartPositions.length > 0 ? 3 : 4)
-                                    .map((song) => (
-                                        <UnreleasedSongItem
-                                            key={song.id}
-                                            song={song}
-                                            showQualityNumber={redMicPro.unlocked}
-                                        />
-                                    ))}
-                            </div>
-                        ) : (
-                            <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl px-6 py-8 text-center">
-                                <p className="font-semibold text-white text-sm">No unreleased songs yet</p>
-                                <p className="text-zinc-400 text-xs mt-1">
-                                    Record a track to prepare your next single or album.
-                                </p>
-                            </div>
-                        )}
+                        {!collapsedSections.unreleasedSongs &&
+                            (hasUnreleased ? (
+                                <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl divide-y divide-zinc-700/50 overflow-hidden">
+                                    {unreleasedSongs
+                                        .slice(0, showLabelSubmissions || activeChartPositions.length > 0 ? 3 : 4)
+                                        .map((song) => (
+                                            <UnreleasedSongItem
+                                                key={song.id}
+                                                song={song}
+                                                showQualityNumber={redMicPro.unlocked}
+                                            />
+                                        ))}
+                                </div>
+                            ) : (
+                                <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-2xl px-6 py-8 text-center">
+                                    <p className="font-semibold text-white text-sm">No unreleased songs yet</p>
+                                    <p className="text-zinc-400 text-xs mt-1">
+                                        Record a track to prepare your next single or album.
+                                    </p>
+                                </div>
+                            ))}
                     </section>
+
+                    <RecentMilestonesCard
+                        items={recentMilestones}
+                        collapsed={Boolean(collapsedSections.milestones)}
+                        onToggleCollapse={() => toggleSection('milestones')}
+                        onSelect={(view) => dispatch({ type: 'CHANGE_VIEW', payload: view })}
+                    />
                 </div>
             </div>
         </div>

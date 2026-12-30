@@ -1,139 +1,620 @@
-
-
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useGame } from '../context/GameContext';
-import SpotifyIcon from './icons/SpotifyIcon';
 import YouTubeIcon from './icons/YouTubeIcon';
 import XIcon from './icons/XIcon';
 import MicrophoneIcon from './icons/MicrophoneIcon';
 import BuildingOfficeIcon from './icons/BuildingOfficeIcon';
 import ShoppingBagIcon from './icons/ShoppingBagIcon';
 import MegaphoneIcon from './icons/MegaphoneIcon';
-import DollarIcon from './icons/DollarIcon';
 import ITunesIcon from './icons/ITunesIcon';
-import TrophyIcon from './icons/TrophyIcon';
 import ChartBarIcon from './icons/ChartBarIcon';
 import ArrowUpOnBoxIcon from './icons/ArrowUpOnBoxIcon';
-import { GameView } from '../types';
-import TicketIcon from './icons/TicketIcon';
 import AppleMusicIcon from './icons/AppleMusicIcon';
 import OscarAwardIcon from './icons/OscarAwardIcon';
+import ChevronRightIcon from './icons/ChevronRightIcon';
+import AutoFitText from './AutoFitText';
+import { GameView } from '../types';
+
+type CategoryId = 'all' | 'music' | 'social' | 'business' | 'career';
 
 interface AppInfo {
+    id: string;
     name: string;
+    shortName?: string;
     description: string;
+    keywords?: string;
     icon: React.ReactNode;
     view: GameView;
-    bgColor?: string;
-    iconColor?: string;
+    tileClass: string;
+    fullBleed?: boolean;
 }
 
 interface AppCategory {
+    id: Exclude<CategoryId, 'all'>;
     title: string;
+    filterLabel: string;
     apps: AppInfo[];
 }
 
+const SPOTIFY_MARK = (
+    <svg viewBox="0 0 24 24" className="w-6 h-6 fill-current" aria-hidden="true">
+        <path d="M17.9 10.9C14.7 9 9.35 8.8 6.3 9.75c-.5.15-1-.15-1.15-.6-.15-.5.15-1 .6-1.15 3.55-1.05 9.4-.85 13.1 1.35.45.25.6.85.35 1.3-.25.35-.85.5-1.3.25zm-.1 2.8c-.25.35-.7.5-1.05.25-2.7-1.65-6.8-2.15-9.95-1.15-.4.1-.85-.1-.95-.5-.1-.4.1-.85.5-.95 3.65-1.1 8.15-.55 11.25 1.35.3.15.45.65.2 1zm-1.2 2.75c-.2.3-.55.4-.85.2-2.35-1.45-5.3-1.75-8.8-.95-.35.1-.65-.15-.75-.45-.1-.35.15-.65.45-.75 3.8-.85 7.1-.5 9.7 1.1.35.15.4.55.25.85z" />
+    </svg>
+);
+
+const DOLLAR_MARK = (
+    <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="w-6 h-6"
+        aria-hidden="true"
+    >
+        <line x1="12" y1="3" x2="12" y2="21" />
+        <path d="M16.5 7.5c0-1.93-2.01-3.5-4.5-3.5S7.5 5.57 7.5 7.5 9.51 11 12 11s4.5 1.57 4.5 3.5S14.49 18 12 18s-4.5-1.57-4.5-3.5" />
+    </svg>
+);
+
+const PITCHFORK_MARK = (
+    <span className="font-serif font-black text-xl leading-none tracking-tighter select-none" aria-hidden="true">
+        P.
+    </span>
+);
+
+const TICKET_MARK = (
+    <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="w-6 h-6"
+        aria-hidden="true"
+    >
+        <path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1a2 2 0 0 0 0 4v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1a2 2 0 0 0 0-4V9Z" />
+        <path d="M13 7v10" strokeDasharray="2 2.5" />
+    </svg>
+);
+
+const TROPHY_MARK = (
+    <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="w-6 h-6"
+        aria-hidden="true"
+    >
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+        <path d="M6 4h12v5a6 6 0 0 1-12 0V4Z" />
+        <path d="M12 15v4" />
+        <path d="M8 21h8" />
+        <path d="M9.5 19h5" />
+    </svg>
+);
+
+const ACHIEVEMENT_MARK = (
+    <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="w-6 h-6"
+        aria-hidden="true"
+    >
+        <circle cx="12" cy="9" r="5.5" />
+        <path d="M8.5 13.8 7 21l5-2.5L17 21l-1.5-7.2" />
+    </svg>
+);
+
 const appCategories: AppCategory[] = [
     {
+        id: 'music',
         title: 'Music & Audio',
+        filterLabel: 'Music',
         apps: [
-            { name: 'Spotify', description: 'Stream your music', icon: <SpotifyIcon className="w-8 h-8"/>, view: 'spotify', bgColor: '#1DB954' },
-            { name: 'Apple Music', description: 'Explore your catalog', icon: <AppleMusicIcon className="w-8 h-8"/>, view: 'appleMusic' },
-            { name: 'Studio', description: 'Record your next hit song', icon: <MicrophoneIcon className="w-8 h-8"/>, view: 'studio', bgColor: '#ef4444' },
-            { name: 'Release Hub', description: 'Release unreleased music', icon: <ArrowUpOnBoxIcon className="w-8 h-8"/>, view: 'releaseHub', bgColor: '#6366f1' },
-            { name: 'iTunes', description: 'Climb the download charts', icon: <ITunesIcon className="w-8 h-8"/>, view: 'itunes' },
-            { name: 'Pitchfork', description: 'Get your music reviewed', icon: <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" className="w-7 h-7 fill-current"><title>Pitchfork</title><path d="M19.505 15.867v-3.32c0-1.74-1.29-2.31-2.07-2.31-.69 0-1.12.3-1.12.72 0 .54.495.69 1.125.84l2.19.495c2.31.525 3.51 1.74 3.51 4.155v3.375c0 3.315-2.73 4.155-5.61 4.155-2.715 0-5.415-.81-5.415-4.155v-3.375c0-1.74-1.29-2.31-2.07-2.31-.69 0-1.12.3-1.12.72 0 .54.495.69 1.125.84l2.19.495c2.31.525 3.51 1.74 3.51 4.155v3.32c0 2.22-1.26 3.75-4.59 3.75-2.925 0-4.2-1.2-4.2-3.75V.012h4.59v12.42c0 1.74 1.29 2.31 2.07 2.31.69 0 1.12-.3 1.12-.72 0-.54-.495-.69-1.125-.84l-2.19-.495c-2.31-.525-3.51-1.74-3.51-4.155V.012h4.59v12.42c0 1.74 1.29 2.31 2.07 2.31.69 0 1.12-.3 1.12-.72 0-.54-.495-.69-1.125-.84l-2.19-.495c-2.31-.525-3.51-1.74-3.51-4.155V.012h4.59v12.42c0 2.22 1.26 3.75 4.59 3.75 2.925 0 4.2-1.2 4.2-3.75V.012h-4.59v12.51c0 1.74-1.29 2.31-2.07 2.31-.69 0-1.12.3-1.12.72 0 .54.495.69 1.125.84l2.19.495c2.31.525 3.51 1.74 3.51 4.155z"></path></svg>, view: 'pitchfork', bgColor: '#000000' },
-        ]
+            {
+                id: 'spotify',
+                name: 'Spotify',
+                description: 'Stream your music',
+                keywords: 'streaming songs albums playlists',
+                icon: SPOTIFY_MARK,
+                view: 'spotify',
+                tileClass: 'bg-[#1DB954] text-white',
+            },
+            {
+                id: 'appleMusic',
+                name: 'Apple Music',
+                description: 'Explore your catalog',
+                keywords: 'streaming albums apple',
+                icon: <AppleMusicIcon className="w-full h-full" />,
+                view: 'appleMusic',
+                tileClass: 'bg-zinc-900',
+                fullBleed: true,
+            },
+            {
+                id: 'studio',
+                name: 'Studio',
+                description: 'Record your next track',
+                keywords: 'record make song mic music',
+                icon: <MicrophoneIcon className="w-6 h-6 text-white" />,
+                view: 'studio',
+                tileClass: 'bg-red-600',
+            },
+            {
+                id: 'releaseHub',
+                name: 'Release Hub',
+                description: 'Drop unreleased music',
+                keywords: 'drop single album ep launch',
+                icon: <ArrowUpOnBoxIcon className="w-6 h-6 text-white" />,
+                view: 'releaseHub',
+                tileClass: 'bg-indigo-600',
+            },
+            {
+                id: 'itunes',
+                name: 'iTunes',
+                description: 'Climb the download charts',
+                keywords: 'downloads sales buy apple',
+                icon: <ITunesIcon className="w-8 h-8" />,
+                view: 'itunes',
+                tileClass: 'bg-zinc-900 ring-1 ring-white/10',
+            },
+            {
+                id: 'pitchfork',
+                name: 'Pitchfork',
+                description: 'Read album reviews',
+                keywords: 'review score critic press rating',
+                icon: PITCHFORK_MARK,
+                view: 'pitchfork',
+                tileClass: 'bg-zinc-950 text-white ring-1 ring-white/15',
+            },
+        ],
     },
     {
-        title: 'Social & Video',
+        id: 'business',
+        title: 'Business & Promo',
+        filterLabel: 'Business',
         apps: [
-            { name: 'X', description: 'Connect with fans worldwide', icon: <XIcon className="w-7 h-7"/>, view: 'x', bgColor: '#000000' },
-            { name: 'YouTube', description: 'Watch and share videos', icon: <YouTubeIcon className="w-8 h-8"/>, view: 'youtube', bgColor: '#FF0000' },
-            { name: 'YT Studio', description: 'Analyze your channel performance', icon: <YouTubeIcon className="w-8 h-8"/>, view: 'youtubeStudio', bgColor: '#282828'},
-            { name: 'OnlyFans', description: 'Monetize exclusive content', icon: <span className="font-bold text-2xl">OF</span>, view: 'onlyfansSetup', bgColor: '#00AFF0' },
-        ]
+            {
+                id: 'labels',
+                name: 'Labels',
+                description: 'Sign or manage record deals',
+                keywords: 'contract deal record signing',
+                icon: <BuildingOfficeIcon className="w-6 h-6 text-white" />,
+                view: 'labels',
+                tileClass: 'bg-zinc-700',
+            },
+            {
+                id: 'tours',
+                name: 'Ticketmaster',
+                description: 'Plan and manage your tours',
+                keywords: 'tour concert arena tickets live',
+                icon: TICKET_MARK,
+                view: 'tours',
+                tileClass: 'bg-[#026cdf] text-white',
+            },
+            {
+                id: 'promote',
+                name: 'Payola',
+                description: 'Run promo and radio pushes',
+                keywords: 'promo ads marketing radio playlist',
+                icon: <MegaphoneIcon className="w-6 h-6 text-white" />,
+                view: 'promote',
+                tileClass: 'bg-rose-600',
+            },
+            {
+                id: 'gigs',
+                name: 'Gigs',
+                description: 'Book live local shows',
+                keywords: 'live show perform booking',
+                icon: <MicrophoneIcon className="w-6 h-6 text-white" />,
+                view: 'gigs',
+                tileClass: 'bg-violet-600',
+            },
+            {
+                id: 'merchStore',
+                name: 'Merch Store',
+                description: 'Sell vinyls, CDs, and apparel',
+                keywords: 'vinyl cd shop store sales',
+                icon: <ShoppingBagIcon className="w-6 h-6 text-white" />,
+                view: 'merchStore',
+                tileClass: 'bg-pink-600',
+            },
+            {
+                id: 'catalog',
+                name: 'Catalog',
+                description: 'Manage your songs and rights',
+                keywords: 'assets money masters songs',
+                icon: DOLLAR_MARK,
+                view: 'catalog',
+                tileClass: 'bg-emerald-600 text-white',
+            },
+        ],
     },
     {
-        title: 'Business & Promotion',
-        apps: [
-            { name: 'Labels', description: 'Sign a record deal', icon: <BuildingOfficeIcon className="w-8 h-8"/>, view: 'labels', bgColor: '#4b5563' },
-            { name: 'Ticketmaster', description: 'Plan and manage your tours', icon: <TicketIcon className="w-8 h-8"/>, view: 'tours', bgColor: '#026cdf' },
-            { name: 'Payola', description: 'Influence the industry', icon: <MegaphoneIcon className="w-8 h-8"/>, view: 'promote', bgColor: '#ef4444' },
-            { name: 'Gigs', description: 'Perform live shows', icon: <MicrophoneIcon className="w-8 h-8"/>, view: 'gigs', bgColor: '#a855f7' },
-            { name: 'Merch Store', description: 'Sell vinyls, CDs, and more', icon: <ShoppingBagIcon className="w-8 h-8"/>, view: 'merchStore', bgColor: '#ec4899' },
-            { name: 'Catalog', description: 'Manage your assets', icon: <DollarIcon className="w-8 h-8"/>, view: 'catalog', bgColor: '#22c55e' },
-        ]
-    },
-    {
+        id: 'career',
         title: 'Charts & Career',
+        filterLabel: 'Career',
         apps: [
-            { name: 'S for A', description: 'Manage your artist profile', icon: <SpotifyIcon className="w-8 h-8"/>, view: 'spotifyForArtists', bgColor: '#402000' },
-            { name: 'Spotify Charts', description: 'Weekly top songs and albums', icon: <ChartBarIcon className="w-8 h-8"/>, view: 'spotifyChart', bgColor: '#1DB954' },
-            { name: 'GRAMMYs', description: 'Your awards history', icon: <TrophyIcon className="w-8 h-8"/>, view: 'grammys', bgColor: '#f59e0b' },
-            { name: 'Oscars', description: 'Your film awards history', icon: <OscarAwardIcon className="w-8 h-8" />, view: 'oscars', bgColor: '#c7a34a' },
-            { name: 'Achievements', description: 'View career milestones', icon: <TrophyIcon className="w-8 h-8"/>, view: 'achievements', bgColor: '#ca8a04' },
-            { name: 'Chart History', description: 'Your all-time chart stats', icon: <ChartBarIcon className="w-8 h-8"/>, view: 'chartHistory', bgColor: '#0ea5e9' },
-        ]
-    }
+            {
+                id: 'spotifyForArtists',
+                name: 'Spotify for Artists',
+                shortName: 'S for A',
+                description: 'Manage your artist profile',
+                keywords: 's for a sfa stats listeners followers analytics',
+                icon: SPOTIFY_MARK,
+                view: 'spotifyForArtists',
+                tileClass: 'bg-zinc-950 text-[#1DB954] ring-1 ring-emerald-500/40',
+            },
+            {
+                id: 'spotifyChart',
+                name: 'Spotify Charts',
+                description: 'Weekly top songs and albums',
+                keywords: 'global 50 rankings top',
+                icon: <ChartBarIcon className="w-6 h-6 text-white" />,
+                view: 'spotifyChart',
+                tileClass: 'bg-[#1DB954]',
+            },
+            {
+                id: 'grammys',
+                name: 'GRAMMYs',
+                description: 'View awards and nominations',
+                keywords: 'awards trophy win nomination',
+                icon: TROPHY_MARK,
+                view: 'grammys',
+                tileClass: 'bg-amber-500 text-white',
+            },
+            {
+                id: 'oscars',
+                name: 'Oscars',
+                description: 'View film awards history',
+                keywords: 'academy awards movie soundtrack',
+                icon: <OscarAwardIcon className="w-6 h-6 text-white" />,
+                view: 'oscars',
+                tileClass: 'bg-[#b5943c]',
+            },
+            {
+                id: 'achievements',
+                name: 'Achievements',
+                description: 'Track career milestones',
+                keywords: 'milestones badges records',
+                icon: ACHIEVEMENT_MARK,
+                view: 'achievements',
+                tileClass: 'bg-yellow-600 text-white',
+            },
+            {
+                id: 'chartHistory',
+                name: 'Chart History',
+                description: 'All-time peaks and chart runs',
+                keywords: 'stats billboard peak records',
+                icon: <ChartBarIcon className="w-6 h-6 text-white" />,
+                view: 'chartHistory',
+                tileClass: 'bg-sky-600',
+            },
+        ],
+    },
+    {
+        id: 'social',
+        title: 'Social & Video',
+        filterLabel: 'Social',
+        apps: [
+            {
+                id: 'x',
+                name: 'X',
+                description: 'Connect with fans worldwide',
+                keywords: 'twitter social feed posts trends',
+                icon: <XIcon className="w-5 h-5 text-white" />,
+                view: 'x',
+                tileClass: 'bg-zinc-950 ring-1 ring-white/15',
+            },
+            {
+                id: 'youtube',
+                name: 'YouTube',
+                description: 'Watch and share videos',
+                keywords: 'video mv views channel',
+                icon: <YouTubeIcon className="w-6 h-6 text-white" />,
+                view: 'youtube',
+                tileClass: 'bg-[#FF0000]',
+            },
+            {
+                id: 'youtubeStudio',
+                name: 'YT Studio',
+                description: 'Track channel performance',
+                keywords: 'youtube analytics subscribers revenue',
+                icon: <YouTubeIcon className="w-6 h-6 text-red-500" />,
+                view: 'youtubeStudio',
+                tileClass: 'bg-zinc-900 ring-1 ring-white/10',
+            },
+            {
+                id: 'onlyfans',
+                name: 'OnlyFans',
+                description: 'Share exclusive content',
+                keywords: 'exclusive subscribers fans',
+                icon: <span className="font-bold text-base tracking-tight text-white">OF</span>,
+                view: 'onlyfansSetup',
+                tileClass: 'bg-[#00AFF0]',
+            },
+        ],
+    },
 ];
 
-const essentialAppNames = ['Spotify', 'S for A', 'Catalog', 'X'];
-const essentialApps = appCategories.flatMap(cat => cat.apps).filter(app => essentialAppNames.includes(app.name));
+const QUICK_ACCESS_IDS = ['spotify', 'spotifyForArtists', 'catalog', 'x'];
+const allApps = appCategories.flatMap((cat) => cat.apps);
+const quickAccessApps = QUICK_ACCESS_IDS.map((id) => allApps.find((app) => app.id === id)).filter(
+    (app): app is AppInfo => Boolean(app)
+);
 
+const FILTER_TABS: { id: CategoryId; label: string }[] = [
+    { id: 'all', label: 'All' },
+    ...appCategories.map((cat) => ({ id: cat.id, label: cat.filterLabel })),
+];
 
-const AppItem: React.FC<{ app: AppInfo }> = ({ app }) => {
-    const { dispatch, activeArtistData } = useGame();
-
-    const handleClick = () => {
-        if (app.view === 'onlyfansSetup' && activeArtistData?.onlyfans) {
-            dispatch({ type: 'CHANGE_VIEW', payload: 'onlyfans' });
-        } else {
-            dispatch({ type: 'CHANGE_VIEW', payload: app.view });
-        }
-    }
+const AppIconTile: React.FC<{ app: AppInfo; size?: 'sm' | 'md' }> = ({ app, size = 'md' }) => {
+    const sizeClasses = size === 'sm' ? 'w-11 h-11 rounded-xl' : 'w-12 h-12 rounded-2xl';
+    const paddingClass = app.fullBleed ? 'p-0' : 'p-2';
 
     return (
-        <div className="flex items-center">
-            <div className="w-16 h-16 rounded-xl flex items-center justify-center p-2 flex-shrink-0" style={{ backgroundColor: app.bgColor || '#3f3f46' }}>
-                <div style={{ color: app.iconColor || '#ffffff' }}>
-                    {app.icon}
-                </div>
-            </div>
-            <div className="flex-grow ml-4">
-                <p className="font-bold text-lg">{app.name}</p>
-                <p className="text-sm text-zinc-400">{app.description}</p>
-            </div>
-            <button onClick={handleClick} className="bg-red-600 text-white font-bold text-sm px-6 py-2 rounded-full hover:bg-red-700 transition-colors flex-shrink-0">
-                OPEN
-            </button>
+        <div
+            className={`${sizeClasses} ${paddingClass} ${app.tileClass} flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm`}
+            aria-hidden="true"
+        >
+            {app.icon}
         </div>
     );
 };
 
 const AppsTab: React.FC = () => {
+    const { dispatch, activeArtistData } = useGame();
+    const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
+    const [query, setQuery] = useState('');
+
+    const openApp = (app: AppInfo) => {
+        if (app.view === 'onlyfansSetup' && activeArtistData?.onlyfans) {
+            dispatch({ type: 'CHANGE_VIEW', payload: 'onlyfans' });
+        } else {
+            dispatch({ type: 'CHANGE_VIEW', payload: app.view });
+        }
+    };
+
+    const metaByAppId = useMemo<Record<string, string>>(() => {
+        const meta: Record<string, string> = {};
+        if (!activeArtistData) return meta;
+
+        const safeSongs = Array.isArray(activeArtistData.songs) ? activeArtistData.songs : [];
+        const unreleasedCount = safeSongs.filter((s) => !s.isReleased && !s.releaseId).length;
+        if (unreleasedCount > 0) {
+            meta.releaseHub = `${unreleasedCount} ready`;
+        }
+
+        const safeTours = Array.isArray(activeArtistData.tours) ? activeArtistData.tours : [];
+        if (safeTours.some((t) => t.status === 'active')) {
+            meta.tours = 'Active';
+        }
+
+        const releasedCount = safeSongs.filter((s) => s.isReleased && !s.isTakenDown).length;
+        if (releasedCount > 0) {
+            meta.catalog = `${releasedCount} tracks`;
+        }
+
+        return meta;
+    }, [activeArtistData]);
+
+    const normalizedQuery = query.trim().toLowerCase();
+
+    const filteredCategories = useMemo(() => {
+        return appCategories
+            .filter((cat) => activeCategory === 'all' || cat.id === activeCategory)
+            .map((cat) => {
+                if (!normalizedQuery) return cat;
+                const matchesCatTitle = cat.title.toLowerCase().includes(normalizedQuery);
+                const apps = cat.apps.filter((app) => {
+                    if (matchesCatTitle) return true;
+                    const haystack = `${app.name} ${app.shortName ?? ''} ${app.description} ${app.keywords ?? ''}`.toLowerCase();
+                    return haystack.includes(normalizedQuery);
+                });
+                return { ...cat, apps };
+            })
+            .filter((cat) => cat.apps.length > 0);
+    }, [activeCategory, normalizedQuery]);
+
+    const showQuickAccess = activeCategory === 'all' && !normalizedQuery;
+    const totalVisibleApps = filteredCategories.reduce((sum, cat) => sum + cat.apps.length, 0);
+
     return (
-        <div className="bg-[#121212] min-h-full p-4 text-white">
-            <h1 className="text-4xl font-bold">Apps</h1>
-            <p className="text-zinc-400 mb-8">Discover the best apps</p>
-
-            <div className="mb-8">
-                <h2 className="text-2xl font-bold mb-4">Essential Apps</h2>
-                <div className="space-y-6">
-                    {essentialApps.map(app => <AppItem key={`essential-${app.name}`} app={app} />)}
-                </div>
-            </div>
-
-            <div className="space-y-8">
-                {appCategories.map(category => (
-                    <div key={category.title}>
-                        <h2 className="text-2xl font-bold mb-4">{category.title}</h2>
-                        <div className="space-y-6">
-                            {category.apps.map(app => <AppItem key={app.name} app={app} />)}
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-12 text-white space-y-6">
+            {/* Header & Search */}
+            <header className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                    <div className="min-w-0">
+                        <div className="flex items-baseline gap-2.5">
+                            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                                Apps
+                            </h1>
+                            <span className="text-xs font-medium text-zinc-400 tabular-nums">
+                                {normalizedQuery || activeCategory !== 'all'
+                                    ? `${totalVisibleApps} shown`
+                                    : `${allApps.length} total`}
+                            </span>
                         </div>
+                        <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
+                            Launch music, social, promo, and chart tools.
+                        </p>
                     </div>
-                ))}
-            </div>
+
+                    <div className="relative w-full sm:w-64 flex-shrink-0">
+                        <svg
+                            viewBox="0 0 20 20"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.75"
+                            className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                        >
+                            <circle cx="9" cy="9" r="6" />
+                            <path d="m14 14 3.5 3.5" strokeLinecap="round" />
+                        </svg>
+                        <input
+                            type="search"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Search apps"
+                            aria-label="Search apps"
+                            className="w-full h-10 pl-9 pr-9 rounded-xl bg-zinc-800/80 border border-zinc-700/70 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500/70 focus:border-zinc-600 transition-colors"
+                        />
+                        {query && (
+                            <button
+                                type="button"
+                                onClick={() => setQuery('')}
+                                aria-label="Clear search"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-700/70 flex items-center justify-center transition-colors text-base leading-none"
+                            >
+                                ×
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Category Filter Bar */}
+                <nav
+                    aria-label="App categories"
+                    className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-4 px-4 sm:mx-0 sm:px-0"
+                >
+                    {FILTER_TABS.map((tab) => {
+                        const isActive = activeCategory === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setActiveCategory(tab.id)}
+                                aria-pressed={isActive}
+                                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                                    isActive
+                                        ? 'bg-red-600 text-white'
+                                        : 'bg-zinc-800/65 text-zinc-300 hover:bg-zinc-800 hover:text-white border border-zinc-700/50'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        );
+                    })}
+                </nav>
+            </header>
+
+            {/* Quick Access Launcher Row */}
+            {showQuickAccess && (
+                <section aria-label="Quick Access" className="space-y-2.5">
+                    <h2 className="text-sm font-semibold text-zinc-300">Quick Access</h2>
+                    <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5">
+                        {quickAccessApps.map((app) => (
+                            <button
+                                key={`quick-${app.id}`}
+                                type="button"
+                                onClick={() => openApp(app)}
+                                className="min-h-[96px] sm:min-h-[104px] bg-zinc-800/60 hover:bg-zinc-800 border border-zinc-700/55 hover:border-zinc-600/80 rounded-2xl p-3 flex flex-col items-center justify-center gap-2 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                            >
+                                <div className="transition-transform duration-150 group-hover:scale-105">
+                                    <AppIconTile app={app} size="md" />
+                                </div>
+                                <AutoFitText
+                                    as="span"
+                                    minFontSize={10}
+                                    align="center"
+                                    className="text-xs font-semibold text-zinc-100"
+                                >
+                                    {app.shortName ?? app.name}
+                                </AutoFitText>
+                            </button>
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {/* Grouped Category Grid */}
+            {filteredCategories.length > 0 ? (
+                <div
+                    className={`grid gap-5 sm:gap-6 items-start ${
+                        filteredCategories.length === 1 ? 'grid-cols-1 max-w-2xl' : 'grid-cols-1 md:grid-cols-2'
+                    }`}
+                >
+                    {filteredCategories.map((category) => (
+                        <section
+                            key={category.id}
+                            aria-label={category.title}
+                            className="space-y-2.5"
+                        >
+                            <div className="flex items-baseline justify-between px-0.5">
+                                <h2 className="text-sm font-semibold text-zinc-300">
+                                    {category.title}
+                                </h2>
+                                <span className="text-xs text-zinc-500 tabular-nums">
+                                    {category.apps.length}
+                                </span>
+                            </div>
+                            <div className="bg-zinc-800/55 border border-zinc-700/55 rounded-2xl divide-y divide-zinc-700/45 overflow-hidden">
+                                {category.apps.map((app) => {
+                                    const meta = metaByAppId[app.id];
+                                    return (
+                                        <button
+                                            key={app.id}
+                                            type="button"
+                                            onClick={() => openApp(app)}
+                                            className="w-full min-h-[64px] px-3.5 sm:px-4 py-3 flex items-center gap-3.5 text-left hover:bg-zinc-700/35 active:bg-zinc-700/50 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                                        >
+                                            <AppIconTile app={app} size="sm" />
+                                            <div className="flex-grow min-w-0">
+                                                <div className="flex items-baseline gap-2 min-w-0">
+                                                    <AutoFitText
+                                                        as="span"
+                                                        minFontSize={11}
+                                                        className="text-sm font-semibold text-white w-auto"
+                                                    >
+                                                        {app.name}
+                                                    </AutoFitText>
+                                                    {meta && (
+                                                        <span className="text-[11px] font-medium text-emerald-400 tabular-nums whitespace-nowrap flex-shrink-0">
+                                                            {meta}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-xs text-zinc-400 truncate mt-0.5">
+                                                    {app.description}
+                                                </p>
+                                            </div>
+                                            <ChevronRightIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    ))}
+                </div>
+            ) : (
+                <div className="bg-zinc-800/55 border border-zinc-700/55 rounded-2xl px-6 py-12 text-center space-y-3">
+                    <p className="text-sm font-semibold text-white">No apps match “{query.trim()}”</p>
+                    <p className="text-xs text-zinc-400">
+                        Try another keyword or clear your filter.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setQuery('');
+                            setActiveCategory('all');
+                        }}
+                        className="px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                    >
+                        Reset filters
+                    </button>
+                </div>
+            )}
         </div>
     );
 };

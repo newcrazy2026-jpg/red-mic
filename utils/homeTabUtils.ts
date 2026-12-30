@@ -6,13 +6,91 @@ import {
     CustomLabel,
     Email,
     GameDate,
+    GrammyAward,
     Label,
     LabelSubmission,
+    Manager,
+    OscarAward,
     Promotion,
     Release,
+    SecurityTeam,
     Song,
     Tour,
+    VoguePhotoshoot,
+    XTrend,
 } from '../types';
+
+export interface HottestTrackSummary {
+    song: Song;
+    weeklyStreams: number;
+    prevWeekStreams: number;
+    deltaPercent: number | null;
+    direction: 'up' | 'down' | 'flat';
+}
+
+export interface UpcomingReleaseSummary {
+    id: string;
+    title: string;
+    type: string;
+    coverArt: string;
+    releaseDate: GameDate;
+    weeksAway: number;
+    hasCountdownPage?: boolean;
+    submissionId?: string;
+}
+
+export interface ExpenseBreakdownItem {
+    id: string;
+    label: string;
+    amount: number;
+    view: 'promote' | 'security' | 'management';
+    note?: string;
+}
+
+export interface WeeklyExpenseBreakdown {
+    totalWeekly: number;
+    items: ExpenseBreakdownItem[];
+}
+
+export interface MilestoneItem {
+    id: string;
+    title: string;
+    detail: string;
+    badge: string;
+    view: 'billboard' | 'pitchfork' | 'grammys' | 'oscars' | 'tours' | 'achievements' | 'spotify';
+    sortWeight: number;
+}
+
+export interface BuzzLine {
+    source: string;
+    text: string;
+    view: 'x' | 'pitchfork' | 'inbox';
+}
+
+export interface MetricSnapshot {
+    money: number;
+    listeners: number;
+    followers: number;
+}
+
+export interface MetricDeltas {
+    money: number | null;
+    listeners: number | null;
+    followers: number | null;
+}
+
+export type PinnedGoalKind = 'listeners' | 'money' | 'followers' | 'hot100';
+
+export interface PinnedGoal {
+    kind: PinnedGoalKind;
+    target: number;
+}
+
+export interface PinnedGoalProgress {
+    label: string;
+    percent: number;
+    isComplete: boolean;
+}
 
 export interface RegionalScore {
     region: string;
@@ -479,3 +557,354 @@ export function computeActiveTourSummary(tours?: Tour[] | null): ActiveTourSumma
         totalRevenue: activeTour.totalRevenue || 0,
     };
 }
+
+export function computeHottestTrack(
+    songs?: Song[] | null,
+    excludeSongId?: string | null
+): HottestTrackSummary | null {
+    if (!Array.isArray(songs)) return null;
+    const candidates = songs.filter(
+        (s) => s.isReleased && !s.isTakenDown && s.id !== excludeSongId
+    );
+    if (candidates.length === 0) return null;
+
+    const top = candidates.reduce((best, current) => {
+        const bestWeekly = Number.isFinite(best.lastWeekStreams) ? best.lastWeekStreams : 0;
+        const currWeekly = Number.isFinite(current.lastWeekStreams) ? current.lastWeekStreams : 0;
+        if (currWeekly !== bestWeekly) return currWeekly > bestWeekly ? current : best;
+        return (current.streams || 0) > (best.streams || 0) ? current : best;
+    });
+
+    const weeklyStreams = Number.isFinite(top.lastWeekStreams) ? top.lastWeekStreams : 0;
+    const prevWeekStreams = Number.isFinite(top.prevWeekStreams) ? top.prevWeekStreams : 0;
+    let deltaPercent: number | null = null;
+    let direction: 'up' | 'down' | 'flat' = 'flat';
+
+    if (prevWeekStreams > 0) {
+        deltaPercent = ((weeklyStreams - prevWeekStreams) / prevWeekStreams) * 100;
+        direction = deltaPercent > 0.5 ? 'up' : deltaPercent < -0.5 ? 'down' : 'flat';
+    } else if (weeklyStreams > 0) {
+        direction = 'up';
+    }
+
+    return {
+        song: top,
+        weeklyStreams,
+        prevWeekStreams,
+        deltaPercent,
+        direction,
+    };
+}
+
+export function computeUpcomingRelease(
+    labelSubmissions?: LabelSubmission[] | null,
+    releases?: Release[] | null,
+    currentDate: GameDate = { week: 1, year: 2024 }
+): UpcomingReleaseSummary | null {
+    const nowWeeks = toTotalWeeks(currentDate);
+    const candidates: UpcomingReleaseSummary[] = [];
+
+    const safeSubs = Array.isArray(labelSubmissions) ? labelSubmissions : [];
+    for (const sub of safeSubs) {
+        if (sub.status === 'scheduled' && sub.projectReleaseDate) {
+            const weeksAway = toTotalWeeks(sub.projectReleaseDate) - nowWeeks;
+            if (weeksAway > 0) {
+                candidates.push({
+                    id: `sub-${sub.id}`,
+                    title: sub.release.title,
+                    type: sub.release.type,
+                    coverArt: sub.release.coverArt || '',
+                    releaseDate: sub.projectReleaseDate,
+                    weeksAway,
+                    hasCountdownPage: sub.hasCountdownPage,
+                    submissionId: sub.id,
+                });
+            }
+        }
+    }
+
+    const safeReleases = Array.isArray(releases) ? releases : [];
+    for (const rel of safeReleases) {
+        if (rel.isTakenDown || !rel.releaseDate) continue;
+        const weeksAway = toTotalWeeks(rel.releaseDate) - nowWeeks;
+        if (weeksAway > 0) {
+            candidates.push({
+                id: `rel-${rel.id}`,
+                title: rel.title,
+                type: rel.type,
+                coverArt: rel.coverArt || '',
+                releaseDate: rel.releaseDate,
+                weeksAway,
+            });
+        }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.weeksAway - b.weeksAway);
+    return candidates[0];
+}
+
+export function computeWeeklyExpenseBreakdown(
+    promotions?: Promotion[] | null,
+    securityTeamId?: string | null,
+    manager?: { id: string; contractEndDate: GameDate } | null,
+    securityTeams: SecurityTeam[] = [],
+    managers: Manager[] = []
+): WeeklyExpenseBreakdown {
+    const items: ExpenseBreakdownItem[] = [];
+    const promoTotal = computeWeeklyPromoBurn(promotions);
+    if (promoTotal > 0) {
+        const count = Array.isArray(promotions) ? promotions.length : 0;
+        items.push({
+            id: 'promos',
+            label: count === 1 ? 'Active Promo (1)' : `Active Promos (${count})`,
+            amount: promoTotal,
+            view: 'promote',
+        });
+    }
+
+    if (securityTeamId) {
+        const team = securityTeams.find((t) => t.id === securityTeamId);
+        if (team && team.weeklyCost > 0) {
+            items.push({
+                id: 'security',
+                label: team.name,
+                amount: team.weeklyCost,
+                view: 'security',
+            });
+        }
+    }
+
+    if (manager) {
+        const mgr = managers.find((m) => m.id === manager.id);
+        if (mgr && mgr.yearlyCost > 0) {
+            const weeklyEst = Math.round(mgr.yearlyCost / 52);
+            items.push({
+                id: 'manager',
+                label: mgr.name,
+                amount: weeklyEst,
+                view: 'management',
+                note: 'est./wk',
+            });
+        }
+    }
+
+    const totalWeekly = items.reduce((sum, item) => sum + item.amount, 0);
+    return { totalWeekly, items };
+}
+
+export function computeRecentMilestones(params: {
+    grammyHistory?: GrammyAward[] | null;
+    oscarHistory?: OscarAward[] | null;
+    releases?: Release[] | null;
+    tours?: Tour[] | null;
+    firstChartEntry?: { songTitle: string; rank: number; date: GameDate } | null;
+    voguePhotoshoots?: VoguePhotoshoot[] | null;
+    billboardHot100?: ChartEntry[] | null;
+    playerSongIds?: Set<string>;
+}): MilestoneItem[] {
+    const items: MilestoneItem[] = [];
+    const safeGrammys = Array.isArray(params.grammyHistory) ? params.grammyHistory : [];
+    const safeOscars = Array.isArray(params.oscarHistory) ? params.oscarHistory : [];
+    const safeReleases = Array.isArray(params.releases) ? params.releases : [];
+    const safeTours = Array.isArray(params.tours) ? params.tours : [];
+    const safeVogue = Array.isArray(params.voguePhotoshoots) ? params.voguePhotoshoots : [];
+    const safeHot100 = Array.isArray(params.billboardHot100) ? params.billboardHot100 : [];
+    const songIds = params.playerSongIds ?? new Set<string>();
+
+    // Current #1 or Top 10 Hot 100
+    for (const entry of safeHot100) {
+        if (entry.isPlayerSong && entry.songId && songIds.has(entry.songId) && entry.peak <= 10) {
+            items.push({
+                id: `chart-${entry.uniqueId}`,
+                title: entry.peak === 1 ? `#1 on Billboard Hot 100` : `Top 10 Hot 100 (#${entry.peak})`,
+                detail: entry.title,
+                badge: entry.peak === 1 ? '#1' : `#${entry.peak}`,
+                view: 'billboard',
+                sortWeight: entry.peak === 1 ? 900_000 : 800_000 - entry.peak * 10,
+            });
+        }
+    }
+
+    for (const award of safeGrammys) {
+        items.push({
+            id: `grammy-${award.year}-${award.category}-${award.itemId}`,
+            title: award.isWinner ? `Won GRAMMY: ${award.category}` : `GRAMMY Nominee: ${award.category}`,
+            detail: `${award.itemName} · ${award.year}`,
+            badge: award.isWinner ? 'Win' : 'Nom',
+            view: 'grammys',
+            sortWeight: (award.isWinner ? 950_000 : 850_000) + award.year * 52,
+        });
+    }
+
+    for (const award of safeOscars) {
+        items.push({
+            id: `oscar-${award.year}-${award.itemId}`,
+            title: award.isWinner ? `Won Oscar: ${award.category}` : `Oscar Nominee: ${award.category}`,
+            detail: `${award.itemName} · ${award.year}`,
+            badge: award.isWinner ? 'Win' : 'Nom',
+            view: 'oscars',
+            sortWeight: (award.isWinner ? 1_000_000 : 855_000) + award.year * 52,
+        });
+    }
+
+    for (const rel of safeReleases) {
+        if (rel.review) {
+            items.push({
+                id: `review-${rel.id}`,
+                title: `Pitchfork ${rel.review.score.toFixed(1)}`,
+                detail: `${rel.title} (${rel.type})`,
+                badge: rel.review.score.toFixed(1),
+                view: 'pitchfork',
+                sortWeight: 500_000 + toTotalWeeks(rel.releaseDate) + (rel.review.score >= 8 ? 50 : 0),
+            });
+        }
+    }
+
+    for (const tour of safeTours) {
+        if (tour.status === 'finished') {
+            items.push({
+                id: `tour-${tour.id}`,
+                title: `Completed Tour`,
+                detail: `${tour.name} · ${(tour.ticketsSold || 0).toLocaleString()} tickets`,
+                badge: 'Tour',
+                view: 'tours',
+                sortWeight: 450_000,
+            });
+        }
+    }
+
+    for (const shoot of safeVogue) {
+        items.push({
+            id: `vogue-${shoot.id}`,
+            title: `${shoot.magazine} Cover`,
+            detail: `W${shoot.date.week}, ${shoot.date.year}`,
+            badge: 'Cover',
+            view: 'achievements',
+            sortWeight: 400_000 + toTotalWeeks(shoot.date),
+        });
+    }
+
+    if (params.firstChartEntry) {
+        items.push({
+            id: 'first-chart',
+            title: `First Chart Entry (#${params.firstChartEntry.rank})`,
+            detail: `${params.firstChartEntry.songTitle} · ${params.firstChartEntry.date.year}`,
+            badge: 'Debut',
+            view: 'achievements',
+            sortWeight: 200_000 + toTotalWeeks(params.firstChartEntry.date),
+        });
+    }
+
+    return items.sort((a, b) => b.sortWeight - a.sortWeight).slice(0, 3);
+}
+
+export function computeBuzzLine(
+    xTrends?: XTrend[] | null,
+    releases?: Release[] | null,
+    inbox?: Email[] | null
+): BuzzLine | null {
+    const safeTrends = Array.isArray(xTrends) ? xTrends : [];
+    if (safeTrends.length > 0) {
+        const top = safeTrends[0];
+        return {
+            source: 'Trending on X',
+            text: top.title,
+            view: 'x',
+        };
+    }
+
+    const safeReleases = Array.isArray(releases) ? releases : [];
+    const reviewed = safeReleases
+        .filter((r) => Boolean(r.review))
+        .sort((a, b) => toTotalWeeks(b.releaseDate) - toTotalWeeks(a.releaseDate));
+    if (reviewed.length > 0 && reviewed[0].review) {
+        return {
+            source: 'Pitchfork',
+            text: `${reviewed[0].title} scored ${reviewed[0].review.score.toFixed(1)}/10`,
+            view: 'pitchfork',
+        };
+    }
+
+    const safeInbox = Array.isArray(inbox) ? inbox : [];
+    const unread = safeInbox.find((e) => !e.isRead);
+    if (unread) {
+        return {
+            source: 'Inbox',
+            text: unread.subject,
+            view: 'inbox',
+        };
+    }
+
+    return null;
+}
+
+export function computeWeeklyDeltas(
+    current: MetricSnapshot,
+    previous: MetricSnapshot | null
+): MetricDeltas {
+    if (!previous) {
+        return { money: null, listeners: null, followers: null };
+    }
+    const diff = (curr: number, prev: number): number | null => {
+        if (!Number.isFinite(curr) || !Number.isFinite(prev)) return null;
+        const delta = curr - prev;
+        return Math.abs(delta) >= 1 ? delta : null;
+    };
+    return {
+        money: diff(current.money, previous.money),
+        listeners: diff(current.listeners, previous.listeners),
+        followers: diff(current.followers, previous.followers),
+    };
+}
+
+export function computePinnedGoalProgress(
+    goal: PinnedGoal,
+    metrics: {
+        money: number;
+        listeners: number;
+        followers: number;
+        bestHot100Rank: number | null;
+    }
+): PinnedGoalProgress {
+    if (goal.kind === 'hot100') {
+        if (metrics.bestHot100Rank === 1) {
+            return { label: '#1 Hot 100', percent: 100, isComplete: true };
+        }
+        if (metrics.bestHot100Rank !== null && metrics.bestHot100Rank > 0) {
+            const pct = clampStatPercent(101 - metrics.bestHot100Rank, 100);
+            return {
+                label: `#1 Hot 100 (Now #${metrics.bestHot100Rank})`,
+                percent: Math.max(5, Math.min(99, pct)),
+                isComplete: false,
+            };
+        }
+        return { label: 'Reach #1 Hot 100', percent: 0, isComplete: false };
+    }
+
+    const current =
+        goal.kind === 'money'
+            ? metrics.money
+            : goal.kind === 'followers'
+            ? metrics.followers
+            : metrics.listeners;
+    const label =
+        goal.kind === 'money'
+            ? 'Cash Goal'
+            : goal.kind === 'followers'
+            ? 'Followers Goal'
+            : 'Listeners Goal';
+    const percent = clampStatPercent(current, Math.max(1, goal.target));
+    return {
+        label,
+        percent,
+        isComplete: current >= goal.target,
+    };
+}
+
+export function clampHeaderTintRgb(r: number, g: number, b: number): string {
+    // Darken and softly saturate so white text stays crisp and contrast-safe
+    const clamp = (v: number) => Math.max(18, Math.min(115, Math.round(Number.isFinite(v) ? v * 0.48 : 39)));
+    return `rgb(${clamp(r)}, ${clamp(g)}, ${clamp(b)})`;
+}
+

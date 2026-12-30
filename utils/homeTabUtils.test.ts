@@ -2,13 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     clampBannerPositionY,
+    clampHeaderTintRgb,
     clampStatPercent,
     computeActionItems,
     computeActiveChartPositions,
     computeActiveTourSummary,
+    computeBuzzLine,
     computeContractProgress,
+    computeHottestTrack,
     computeLatestReleaseSpotlight,
+    computePinnedGoalProgress,
+    computeRecentMilestones,
     computeRegionalScores,
+    computeUpcomingRelease,
+    computeWeeklyDeltas,
+    computeWeeklyExpenseBreakdown,
     computeWeeklyMomentum,
     computeWeeklyPromoBurn,
     formatWeekDate,
@@ -202,4 +210,87 @@ test('helpers handle undefined legacy save arrays without throwing', () => {
     assert.deepEqual(computeActionItems(undefined, undefined, null, { week: 1, year: 2025 }), []);
     assert.equal(computeActiveTourSummary(undefined), null);
     assert.equal(computeWeeklyPromoBurn(undefined), 0);
+    assert.equal(computeHottestTrack(undefined), null);
+    assert.equal(computeUpcomingRelease(undefined, undefined, { week: 1, year: 2025 }), null);
+    assert.deepEqual(computeRecentMilestones({}), []);
+    assert.equal(computeBuzzLine(undefined, undefined, undefined), null);
 });
+
+test('computeHottestTrack picks highest weekly streams and excludes optional song id', () => {
+    const songs = [
+        { id: 's1', title: 'New Track', isReleased: true, streams: 50000, lastWeekStreams: 20000, prevWeekStreams: 10000 },
+        { id: 's2', title: 'Sleeper Hit', isReleased: true, streams: 900000, lastWeekStreams: 120000, prevWeekStreams: 80000 },
+        { id: 's3', title: 'Unreleased', isReleased: false, streams: 0, lastWeekStreams: 999999, prevWeekStreams: 0 },
+    ] as Song[];
+    const top = computeHottestTrack(songs);
+    assert.ok(top);
+    assert.equal(top.song.id, 's2');
+    assert.equal(top.deltaPercent, 50);
+    assert.equal(top.direction, 'up');
+
+    const excluded = computeHottestTrack(songs, 's2');
+    assert.ok(excluded);
+    assert.equal(excluded.song.id, 's1');
+});
+
+test('computeUpcomingRelease finds nearest scheduled submission or future release', () => {
+    const subs = [
+        {
+            id: 'sub1',
+            release: { id: 'r-sub', title: 'Scheduled LP', type: 'Album', coverArt: '', songIds: [], releaseDate: { week: 10, year: 2026 }, artistId: 'a1' },
+            submittedDate: { week: 1, year: 2026 },
+            projectReleaseDate: { week: 6, year: 2026 },
+            status: 'scheduled',
+            hasCountdownPage: true,
+        },
+    ] as LabelSubmission[];
+    const upcoming = computeUpcomingRelease(subs, [], { week: 2, year: 2026 });
+    assert.ok(upcoming);
+    assert.equal(upcoming.title, 'Scheduled LP');
+    assert.equal(upcoming.weeksAway, 4);
+    assert.equal(upcoming.hasCountdownPage, true);
+    assert.equal(computeUpcomingRelease(subs, [], { week: 8, year: 2026 }), null);
+});
+
+test('computeWeeklyExpenseBreakdown aggregates promos, security, and manager weekly estimate', () => {
+    const breakdown = computeWeeklyExpenseBreakdown(
+        [{ id: 'p1', itemId: 's1', itemType: 'song', promoType: 'Playlist', weeklyCost: 10000, boostMultiplier: 2, artistId: 'a1' }] as Promotion[],
+        's2',
+        { id: 'm1', contractEndDate: { week: 1, year: 2027 } },
+        [{ id: 's2', name: 'Ex-Cop Bodyguards', weeklyCost: 25000, leakProtection: 0.4 }],
+        [{ id: 'm1', name: 'Local Booker', yearlyCost: 52000, popularityBoost: 2, autoGigsPerWeek: 1, unlocksTier: 5 }]
+    );
+    assert.equal(breakdown.totalWeekly, 36000);
+    assert.equal(breakdown.items.length, 3);
+    assert.equal(breakdown.items[2].amount, 1000);
+});
+
+test('computeRecentMilestones, computeBuzzLine, deltas, goals, and tint clamping', () => {
+    const milestones = computeRecentMilestones({
+        grammyHistory: [{ year: 2026, category: 'Song of the Year', itemId: 's1', itemName: 'Neon', artistName: 'Nova', isWinner: true }],
+        releases: [{ id: 'r1', title: 'LP1', type: 'Album', coverArt: '', songIds: [], releaseDate: { week: 3, year: 2026 }, artistId: 'a1', review: { publication: 'Pitchfork', score: 8.6, text: '', reviewer: 'A' } }] as Release[],
+        firstChartEntry: { songTitle: 'First', rank: 42, date: { week: 1, year: 2025 } },
+        billboardHot100: [{ rank: 1, lastWeek: 2, peak: 1, weeksOnChart: 5, title: 'Neon', artist: 'Nova', coverArt: '', isPlayerSong: true, songId: 's1', uniqueId: 'u1', weeklyStreams: 1000000 }] as ChartEntry[],
+        playerSongIds: new Set(['s1']),
+    });
+    assert.equal(milestones.length, 3);
+    assert.equal(milestones[0].badge, 'Win');
+
+    const buzz = computeBuzzLine([{ id: 't1', category: 'Music', title: '#NovaSeason', postCount: 50000 }], [], []);
+    assert.ok(buzz);
+    assert.equal(buzz.view, 'x');
+    assert.equal(buzz.text, '#NovaSeason');
+
+    const deltas = computeWeeklyDeltas({ money: 5000, listeners: 120000, followers: 500 }, { money: 4000, listeners: 100000, followers: 500 });
+    assert.deepEqual(deltas, { money: 1000, listeners: 20000, followers: null });
+
+    const goal = computePinnedGoalProgress({ kind: 'listeners', target: 1000000 }, { money: 0, listeners: 250000, followers: 0, bestHot100Rank: null });
+    assert.equal(goal.percent, 25);
+    assert.equal(goal.isComplete, false);
+
+    const chartGoal = computePinnedGoalProgress({ kind: 'hot100', target: 1 }, { money: 0, listeners: 0, followers: 0, bestHot100Rank: 1 });
+    assert.equal(chartGoal.isComplete, true);
+
+    assert.equal(clampHeaderTintRgb(255, 0, 128), 'rgb(115, 18, 61)');
+});
+

@@ -364,7 +364,7 @@ const AppIconTile: React.FC<{ app: AppInfo; size?: 'sm' | 'md' }> = ({ app, size
 
     return (
         <div
-            className={`${sizeClasses} ${paddingClass} ${app.tileClass} flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm`}
+            className={`${sizeClasses} ${paddingClass} ${app.tileClass} flex items-center justify-center flex-shrink-0 overflow-hidden ring-1 ring-inset ring-white/15 shadow-[0_6px_16px_rgba(0,0,0,0.5)]`}
             aria-hidden="true"
         >
             {app.icon}
@@ -430,191 +430,203 @@ const AppsTab: React.FC = () => {
     const totalVisibleApps = filteredCategories.reduce((sum, cat) => sum + cat.apps.length, 0);
 
     return (
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-12 text-white space-y-6">
-            {/* Header & Search */}
-            <header className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                    <div className="min-w-0">
-                        <div className="flex items-baseline gap-2.5">
-                            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                                Apps
-                            </h1>
-                            <span className="text-xs font-medium text-zinc-400 tabular-nums">
-                                {normalizedQuery || activeCategory !== 'all'
-                                    ? `${totalVisibleApps} shown`
-                                    : `${allApps.length} total`}
-                            </span>
-                        </div>
-                        <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-                            Launch music, social, promo, and chart tools.
-                        </p>
-                    </div>
+        <div className="relative min-h-full -mb-24 pb-28 bg-[#050507] text-white overflow-x-clip">
+            {/* Subtle dark crimson ambient depth behind frosted glass surfaces */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 z-0"
+                style={{
+                    background:
+                        'radial-gradient(ellipse 68% 44% at 14% 0%, rgba(220, 38, 38, 0.17), transparent 65%), radial-gradient(ellipse 52% 38% at 88% 18%, rgba(153, 27, 27, 0.13), transparent 65%), radial-gradient(ellipse 60% 34% at 50% 96%, rgba(127, 29, 29, 0.12), transparent 70%)',
+                }}
+            />
 
-                    <div className="relative w-full sm:w-64 flex-shrink-0">
-                        <svg
-                            viewBox="0 0 20 20"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.75"
-                            className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                            aria-hidden="true"
-                        >
-                            <circle cx="9" cy="9" r="6" />
-                            <path d="m14 14 3.5 3.5" strokeLinecap="round" />
-                        </svg>
-                        <input
-                            type="search"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Search apps"
-                            aria-label="Search apps"
-                            className="w-full h-10 pl-9 pr-9 rounded-xl bg-zinc-800/80 border border-zinc-700/70 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500/70 focus:border-zinc-600 transition-colors"
-                        />
-                        {query && (
-                            <button
-                                type="button"
-                                onClick={() => setQuery('')}
-                                aria-label="Clear search"
-                                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-700/70 flex items-center justify-center transition-colors text-base leading-none"
-                            >
-                                ×
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Category Filter Bar */}
-                <nav
-                    aria-label="App categories"
-                    className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-4 px-4 sm:mx-0 sm:px-0"
-                >
-                    {FILTER_TABS.map((tab) => {
-                        const isActive = activeCategory === tab.id;
-                        return (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setActiveCategory(tab.id)}
-                                aria-pressed={isActive}
-                                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
-                                    isActive
-                                        ? 'bg-red-600 text-white'
-                                        : 'bg-zinc-800/65 text-zinc-300 hover:bg-zinc-800 hover:text-white border border-zinc-700/50'
-                                }`}
-                            >
-                                {tab.label}
-                            </button>
-                        );
-                    })}
-                </nav>
-            </header>
-
-            {/* Quick Access Launcher Row */}
-            {showQuickAccess && (
-                <section aria-label="Quick Access" className="space-y-2.5">
-                    <h2 className="text-sm font-semibold text-zinc-300">Quick Access</h2>
-                    <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5">
-                        {quickAccessApps.map((app) => (
-                            <button
-                                key={`quick-${app.id}`}
-                                type="button"
-                                onClick={() => openApp(app)}
-                                className="min-h-[96px] sm:min-h-[104px] bg-zinc-800/60 hover:bg-zinc-800 border border-zinc-700/55 hover:border-zinc-600/80 rounded-2xl p-3 flex flex-col items-center justify-center gap-2 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                            >
-                                <div className="transition-transform duration-150 group-hover:scale-105">
-                                    <AppIconTile app={app} size="md" />
-                                </div>
-                                <AutoFitText
-                                    as="span"
-                                    minFontSize={10}
-                                    align="center"
-                                    className="text-xs font-semibold text-zinc-100"
-                                >
-                                    {app.shortName ?? app.name}
-                                </AutoFitText>
-                            </button>
-                        ))}
-                    </div>
-                </section>
-            )}
-
-            {/* Grouped Category Grid */}
-            {filteredCategories.length > 0 ? (
-                <div
-                    className={`grid gap-5 sm:gap-6 items-start ${
-                        filteredCategories.length === 1 ? 'grid-cols-1 max-w-2xl' : 'grid-cols-1 md:grid-cols-2'
-                    }`}
-                >
-                    {filteredCategories.map((category) => (
-                        <section
-                            key={category.id}
-                            aria-label={category.title}
-                            className="space-y-2.5"
-                        >
-                            <div className="flex items-baseline justify-between px-0.5">
-                                <h2 className="text-sm font-semibold text-zinc-300">
-                                    {category.title}
-                                </h2>
-                                <span className="text-xs text-zinc-500 tabular-nums">
-                                    {category.apps.length}
+            <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-6 space-y-6">
+                {/* Header & Search */}
+                <header className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                        <div className="min-w-0">
+                            <div className="flex items-baseline gap-2.5">
+                                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                                    Apps
+                                </h1>
+                                <span className="text-xs font-medium text-red-400/90 tabular-nums">
+                                    {normalizedQuery || activeCategory !== 'all'
+                                        ? `${totalVisibleApps} shown`
+                                        : `${allApps.length} total`}
                                 </span>
                             </div>
-                            <div className="bg-zinc-800/55 border border-zinc-700/55 rounded-2xl divide-y divide-zinc-700/45 overflow-hidden">
-                                {category.apps.map((app) => {
-                                    const meta = metaByAppId[app.id];
-                                    return (
-                                        <button
-                                            key={app.id}
-                                            type="button"
-                                            onClick={() => openApp(app)}
-                                            className="w-full min-h-[64px] px-3.5 sm:px-4 py-3 flex items-center gap-3.5 text-left hover:bg-zinc-700/35 active:bg-zinc-700/50 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
-                                        >
-                                            <AppIconTile app={app} size="sm" />
-                                            <div className="flex-grow min-w-0">
-                                                <div className="flex items-baseline gap-2 min-w-0">
-                                                    <AutoFitText
-                                                        as="span"
-                                                        minFontSize={11}
-                                                        className="text-sm font-semibold text-white w-auto"
-                                                    >
-                                                        {app.name}
-                                                    </AutoFitText>
-                                                    {meta && (
-                                                        <span className="text-[11px] font-medium text-emerald-400 tabular-nums whitespace-nowrap flex-shrink-0">
-                                                            {meta}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <p className="text-xs text-zinc-400 truncate mt-0.5">
-                                                    {app.description}
-                                                </p>
-                                            </div>
-                                            <ChevronRightIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </section>
-                    ))}
-                </div>
-            ) : (
-                <div className="bg-zinc-800/55 border border-zinc-700/55 rounded-2xl px-6 py-12 text-center space-y-3">
-                    <p className="text-sm font-semibold text-white">No apps match “{query.trim()}”</p>
-                    <p className="text-xs text-zinc-400">
-                        Try another keyword or clear your filter.
-                    </p>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setQuery('');
-                            setActiveCategory('all');
-                        }}
-                        className="px-4 py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                            <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
+                                Launch music, social, promo, and chart tools.
+                            </p>
+                        </div>
+
+                        <div className="relative w-full sm:w-64 flex-shrink-0">
+                            <svg
+                                viewBox="0 0 20 20"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.75"
+                                className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                aria-hidden="true"
+                            >
+                                <circle cx="9" cy="9" r="6" />
+                                <path d="m14 14 3.5 3.5" strokeLinecap="round" />
+                            </svg>
+                            <input
+                                type="search"
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                placeholder="Search apps"
+                                aria-label="Search apps"
+                                className="w-full h-10 pl-9 pr-9 rounded-xl bg-white/[0.045] backdrop-blur-xl border border-white/[0.1] text-sm text-white placeholder:text-zinc-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:border-red-500/60 transition-colors"
+                            />
+                            {query && (
+                                <button
+                                    type="button"
+                                    onClick={() => setQuery('')}
+                                    aria-label="Clear search"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.1] flex items-center justify-center transition-colors text-base leading-none"
+                                >
+                                    ×
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Category Filter Bar */}
+                    <nav
+                        aria-label="App categories"
+                        className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-4 px-4 sm:mx-0 sm:px-0"
                     >
-                        Reset filters
-                    </button>
-                </div>
-            )}
+                        {FILTER_TABS.map((tab) => {
+                            const isActive = activeCategory === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => setActiveCategory(tab.id)}
+                                    aria-pressed={isActive}
+                                    className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                                        isActive
+                                            ? 'bg-red-600/90 text-white border border-red-400/35 shadow-[0_4px_18px_rgba(220,38,38,0.32)]'
+                                            : 'bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08] hover:text-white border border-white/[0.09]'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </nav>
+                </header>
+
+                {/* Quick Access Launcher Row */}
+                {showQuickAccess && (
+                    <section aria-label="Quick Access" className="space-y-2.5">
+                        <h2 className="text-sm font-semibold text-zinc-200 tracking-wide">Quick Access</h2>
+                        <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5">
+                            {quickAccessApps.map((app) => (
+                                <button
+                                    key={`quick-${app.id}`}
+                                    type="button"
+                                    onClick={() => openApp(app)}
+                                    className="min-h-[96px] sm:min-h-[108px] bg-white/[0.04] hover:bg-white/[0.075] active:scale-[0.98] backdrop-blur-xl border border-white/[0.09] hover:border-red-500/40 rounded-2xl p-3 flex flex-col items-center justify-center gap-2 shadow-[0_12px_28px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.08)] transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                                >
+                                    <div className="transition-transform duration-150 group-hover:scale-105">
+                                        <AppIconTile app={app} size="md" />
+                                    </div>
+                                    <AutoFitText
+                                        as="span"
+                                        minFontSize={10}
+                                        align="center"
+                                        className="text-xs font-semibold text-zinc-100"
+                                    >
+                                        {app.shortName ?? app.name}
+                                    </AutoFitText>
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {/* Grouped Category Grid */}
+                {filteredCategories.length > 0 ? (
+                    <div
+                        className={`grid gap-5 sm:gap-6 items-start ${
+                            filteredCategories.length === 1 ? 'grid-cols-1 max-w-2xl' : 'grid-cols-1 md:grid-cols-2'
+                        }`}
+                    >
+                        {filteredCategories.map((category) => (
+                            <section
+                                key={category.id}
+                                aria-label={category.title}
+                                className="space-y-2.5"
+                            >
+                                <div className="flex items-baseline justify-between px-0.5">
+                                    <h2 className="text-sm font-semibold text-zinc-200 tracking-wide">
+                                        {category.title}
+                                    </h2>
+                                    <span className="text-xs text-zinc-500 tabular-nums">
+                                        {category.apps.length}
+                                    </span>
+                                </div>
+                                <div className="bg-white/[0.035] backdrop-blur-xl border border-white/[0.09] rounded-2xl divide-y divide-white/[0.06] overflow-hidden shadow-[0_14px_36px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.07)]">
+                                    {category.apps.map((app) => {
+                                        const meta = metaByAppId[app.id];
+                                        return (
+                                            <button
+                                                key={app.id}
+                                                type="button"
+                                                onClick={() => openApp(app)}
+                                                className="w-full min-h-[64px] px-3.5 sm:px-4 py-3 flex items-center gap-3.5 text-left hover:bg-white/[0.055] active:bg-white/[0.085] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500"
+                                            >
+                                                <AppIconTile app={app} size="sm" />
+                                                <div className="flex-grow min-w-0">
+                                                    <div className="flex items-baseline gap-2 min-w-0">
+                                                        <AutoFitText
+                                                            as="span"
+                                                            minFontSize={11}
+                                                            className="text-sm font-semibold text-white w-auto"
+                                                        >
+                                                            {app.name}
+                                                        </AutoFitText>
+                                                        {meta && (
+                                                            <span className="text-[11px] font-medium text-red-400 tabular-nums whitespace-nowrap flex-shrink-0">
+                                                                {meta}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-zinc-400 truncate mt-0.5">
+                                                        {app.description}
+                                                    </p>
+                                                </div>
+                                                <ChevronRightIcon className="w-4 h-4 text-zinc-500 group-hover:text-red-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="bg-white/[0.035] backdrop-blur-xl border border-white/[0.09] rounded-2xl px-6 py-12 text-center space-y-3 shadow-[0_14px_36px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.07)]">
+                        <p className="text-sm font-semibold text-white">No apps match “{query.trim()}”</p>
+                        <p className="text-xs text-zinc-400">
+                            Try another keyword or clear your filter.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setQuery('');
+                                setActiveCategory('all');
+                            }}
+                            className="px-4 py-2 rounded-lg bg-red-600/90 hover:bg-red-600 border border-red-400/30 text-xs font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                        >
+                            Reset filters
+                        </button>
+                    </div>
+                )}
+            </div>
         </div>
     );
 };

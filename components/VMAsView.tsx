@@ -9,7 +9,7 @@ const VMAsView: React.FC = () => {
     const { dispatch, activeArtist, activeArtistData } = useGame();
     if (!activeArtist || !activeArtistData) return null;
 
-    const { vmaHistory, songs, videos } = activeArtistData;
+    const { vmaHistory = [], songs, videos } = activeArtistData;
 
     const wins = useMemo(() => vmaHistory.filter(g => g.isWinner).length, [vmaHistory]);
     const nominations = useMemo(() => vmaHistory.length, [vmaHistory]);

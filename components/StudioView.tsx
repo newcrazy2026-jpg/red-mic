@@ -7,7 +7,7 @@ import type { Song } from '../types';
 import ArrowLeftIcon from './icons/ArrowLeftIcon';
 
 const StudioView: React.FC = () => {
-    const { gameState, dispatch, activeArtist, activeArtistData, group } = useGame();
+    const { gameState, dispatch, activeArtist, activeArtistData } = useGame();
     
     const [title, setTitle] = useState('');
     const [genre, setGenre] = useState(GENRES[0]);
@@ -20,7 +20,7 @@ const StudioView: React.FC = () => {
 
     if (!activeArtistData || !activeArtist) return null;
     const { money, releases } = activeArtistData;
-    const { careerMode } = gameState;
+    const { careerMode, group } = gameState;
     const selectedStudio = STUDIOS[studioIndex];
 
     const hasReleasedAlbum = useMemo(() => {

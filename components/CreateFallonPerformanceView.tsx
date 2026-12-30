@@ -76,6 +76,7 @@ const CreateFallonPerformanceView: React.FC = () => {
             thumbnail,
             releaseDate: date,
             artistId: activeArtist.id,
+            channelId: activeArtist.id,
             description,
             mentionedNpcs: ['Jimmy Fallon'],
         };

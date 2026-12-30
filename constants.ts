@@ -344,7 +344,7 @@ export const SECURITY_TEAMS: SecurityTeam[] = [
     { id: 's3', name: 'Elite Private Security', weeklyCost: 100000, leakProtection: 0.10 },
 ];
 
-export const GIGS = [
+export const GIGS: { name: string; description: string; cashRange: [number, number]; hype: number; isAvailable: (state: ArtistData) => boolean; requirements: string; }[] = [
     { name: 'Open Mic Night', description: 'Perform at a local coffee shop.', cashRange: [100, 500], hype: 2, isAvailable: (state: ArtistData) => true, requirements: 'None' },
     { name: 'Local Bar Show', description: 'A proper gig at a downtown bar.', cashRange: [500, 2000], hype: 5, isAvailable: (state: ArtistData) => state.songs.some(s => s.isReleased), requirements: 'Requires 1+ released song' },
     { name: 'Opening Act', description: 'Open for an established local band.', cashRange: [2000, 5000], hype: 10, isAvailable: (state: ArtistData) => state.songs.filter(s => s.isReleased).length >= 3 && state.monthlyListeners > 10000, requirements: '3+ released songs & 10K listeners' },

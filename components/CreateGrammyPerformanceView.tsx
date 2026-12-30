@@ -64,6 +64,7 @@ const CreateGrammyPerformanceView: React.FC = () => {
             thumbnail,
             releaseDate: { week: 52, year: date.year },
             artistId: activeArtist.id,
+            channelId: activeArtist.id,
             description,
             mentionedNpcs: [],
         };

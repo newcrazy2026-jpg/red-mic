@@ -64,6 +64,7 @@ const CreateVmaPerformanceView: React.FC = () => {
             thumbnail,
             releaseDate: { week: 30, year: date.year },
             artistId: activeArtist.id,
+            channelId: activeArtist.id,
             description,
             mentionedNpcs: [],
         };

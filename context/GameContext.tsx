@@ -1146,7 +1146,7 @@ const gameReducer = (state: GameState, action: GameAction): GameState => {
                 let newPopularity = artistData.popularity;
                 const lastRelease = [...artistData.releases].sort((a,b) => (b.releaseDate.year * 52 + b.releaseDate.week) - (a.releaseDate.year * 52 + a.releaseDate.week))[0];
                 if (lastRelease) {
-                    const weeksSinceLastRelease = (newDate.year * 52 + newDate.week) - (lastRelease.releaseDate.year * 52 + lastRelease.week);
+                    const weeksSinceLastRelease = (newDate.year * 52 + newDate.week) - (lastRelease.releaseDate.year * 52 + lastRelease.releaseDate.week);
                     if (weeksSinceLastRelease > 12) { // 3 months
                         newPopularity = Math.max(0, newPopularity - 0.25);
                     }

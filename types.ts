@@ -181,6 +181,12 @@ export interface OscarsNominationOffer {
     isPerformanceAccepted?: boolean;
 }
 
+export interface VmaSubmissionOffer {
+    type: 'vmaSubmission';
+    emailId: string;
+    isSubmitted: boolean;
+}
+
 
 export interface LeakNotification {
     type: 'leak';
@@ -254,7 +260,7 @@ export interface Email {
     body: string;
     date: GameDate;
     isRead: boolean;
-    offer?: GeniusOffer | FallonOffer | PopBaseOffer | GrammySubmissionOffer | GrammyNominationOffer | GrammyRedCarpetOffer | LeakNotification | XSuspensionEmail | XAppealResultEmail | OnlyFansOffer | SoundtrackOffer | TouringDataUpdate | VogueOffer | FeatureOffer | FeatureReleaseNotification | OnTheRadarOffer | TrshdOffer | OscarsSubmissionOffer | OscarsNominationOffer;
+    offer?: GeniusOffer | FallonOffer | PopBaseOffer | GrammySubmissionOffer | GrammyNominationOffer | GrammyRedCarpetOffer | LeakNotification | XSuspensionEmail | XAppealResultEmail | OnlyFansOffer | SoundtrackOffer | TouringDataUpdate | VogueOffer | FeatureOffer | FeatureReleaseNotification | OnTheRadarOffer | TrshdOffer | OscarsSubmissionOffer | OscarsNominationOffer | VmaSubmissionOffer;
 }
 
 export interface GameDate {
@@ -338,7 +344,7 @@ export interface ChartHistory {
 }
 
 export interface Label {
-    id: 'umg' | 'republic' | 'rca' | 'island' | 'interscope' | 'columbia' | 'atlantic' | 'epic' | 'quality_control' | 'tde' | 'roc_nation';
+    id: 'umg' | 'republic' | 'rca' | 'island' | 'interscope' | 'columbia' | 'atlantic' | 'epic' | 'polydor' | 'capitol' | 'virgin' | 'quality_control' | 'tde' | 'roc_nation';
     name: string;
 // FIX: Corrected typo 'Mid-High' to 'Mid-high' to match usage.
     tier: 'Top' | 'Mid-high' | 'Mid-Low' | 'Low';
@@ -464,6 +470,15 @@ export interface OscarAward {
     year: number;
     category: 'Best Original Song';
     itemId: string; // songId
+    itemName: string;
+    artistName: string;
+    isWinner: boolean;
+}
+
+export interface VmaAward {
+    year: number;
+    category: 'Video of the Year' | 'Artist of the Year' | 'Song of the Year' | 'Best New Artist' | 'Best Pop' | 'Best Hip Hop' | 'Best R&B';
+    itemId: string;
     itemName: string;
     artistName: string;
     isWinner: boolean;
@@ -671,6 +686,8 @@ export interface ArtistData {
     hasSubmittedForBestNewArtist: boolean;
     // Oscars
     oscarHistory: OscarAward[];
+    // VMAs (legacy optional)
+    vmaHistory?: VmaAward[];
     // OnlyFans
     onlyfans: OnlyFansProfile | null;
     fanWarStatus: { targetArtistName: string; weeksRemaining: number; } | null;
@@ -749,6 +766,9 @@ export interface GameState {
     oscarSubmissions: { artistId: string, category: 'Best Original Song', itemId: string, itemName: string }[];
     oscarCurrentYearNominations: OscarCategory[] | null;
     activeOscarPerformanceOffer: { emailId: string } | null;
+    // VMAs (legacy optional)
+    activeVmaPerformanceOffer?: { emailId: string } | null;
+    activeVmaRedCarpetOffer?: { emailId: string } | null;
 }
 
 export type GameAction =
@@ -862,4 +882,9 @@ export type GameAction =
     | { type: 'UPDATE_NPC_AVATAR'; payload: { userId: string; newAvatar: string } }
     | { type: 'ACCEPT_VOGUE_OFFER'; payload: { magazine: 'Vogue' | 'Vogue Korea' | 'Vogue Italy'; emailId: string; } }
     | { type: 'CANCEL_VOGUE_OFFER' }
-    | { type: 'CREATE_VOGUE_FEATURE'; payload: { photoshoot: VoguePhotoshoot } };
+    | { type: 'CREATE_VOGUE_FEATURE'; payload: { photoshoot: VoguePhotoshoot } }
+    | { type: 'SUBMIT_FOR_VMAS'; payload: { submissions: { artistId: string; category: VmaAward['category']; itemId: string; itemName: string }[]; emailId: string } }
+    | { type: 'CREATE_VMA_PERFORMANCE'; payload: { video: Video } }
+    | { type: 'DECLINE_VMA_PERFORMANCE'; payload: { emailId: string } }
+    | { type: 'ACCEPT_VMA_RED_CARPET'; payload: { emailId: string; lookUrl: string } }
+    | { type: 'DECLINE_VMA_RED_CARPET'; payload: { emailId: string } };
